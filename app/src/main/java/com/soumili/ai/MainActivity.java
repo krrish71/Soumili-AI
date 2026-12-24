@@ -408,7 +408,13 @@ public class MainActivity extends Activity {
             openAccessibilitySettings();
             return;
         }
-        if (containsAny(n, "কন্টাক্ট", "contact", "নম্বর খুঁজে", "নাম্বার খুঁজে")) {
+        // Close the current supported app without a confirmation dialog.
+        if (containsAny(n, "বন্ধ কর", "বন্ধ করো", "close app", "close this app", "বের হও", "বেরিয়ে যাও")) {
+            closeCurrentSupportedApp();
+            return;
+        }
+        if (containsAny(n, "কন্টাক্ট", "contact", "নম্বর খুঁজে", "নাম্বার খুঁজে") &&
+            containsAny(n, "খোলো", "দেখাও", "open", "চালু কর", "নম্বর খুঁজে")) {
             pickContact();
             return;
         }
@@ -416,10 +422,30 @@ public class MainActivity extends Activity {
             confirmDial(raw);
             return;
         }
-        // Open YouTube directly for a clear app-launch command; do not send it to the AI for a verbose explanation.
+        // Launch supported apps directly; do not show an extra confirmation dialog.
         if (containsAny(n, "ইউটিউব", "youtube") &&
             containsAny(n, "খোলো", "চালু কর", "ওপেন", "open", "দেখাও")) {
-            openYouTube();
+            launch("com.google.android.youtube", "YouTube");
+            return;
+        }
+        if (mentionsWhatsApp &&
+            containsAny(n, "খোলো", "চালু কর", "ওপেন", "open", "দেখাও")) {
+            launch("com.whatsapp", "WhatsApp");
+            return;
+        }
+        if (containsAny(compactCommand, "মেসেঞ্জার", "messenger") &&
+            containsAny(n, "খোলো", "চালু কর", "ওপেন", "open", "দেখাও")) {
+            launch("com.facebook.orca", "Messenger");
+            return;
+        }
+        if (containsAny(n, "ফেসবুক", "facebook") &&
+            containsAny(n, "খোলো", "চালু কর", "ওপেন", "open", "দেখাও")) {
+            launch("com.facebook.katana", "Facebook");
+            return;
+        }
+        if (containsAny(n, "ফোন", "ডায়ালার", "ডায়ালার", "dialer") &&
+            containsAny(n, "খোলো", "চালু কর", "ওপেন", "open", "দেখাও")) {
+            openDialer("");
             return;
         }
         // Match WhatsApp names even when Bengali speech recognition inserts spaces
@@ -737,6 +763,17 @@ public class MainActivity extends Activity {
             status.setText("YouTube খোলা হচ্ছে।");
         } catch (Exception e) {
             speak("YouTube খোলা যায়নি।");
+        }
+    }
+
+    private void closeCurrentSupportedApp() {
+        try {
+            Intent action = new Intent(SoumiliAccessibilityService.ACTION_GO_HOME);
+            action.setPackage(getPackageName());
+            sendBroadcast(action);
+            status.setText("অ্যাপ থেকে বের হওয়ার চেষ্টা করছি।");
+        } catch (Exception e) {
+            speak("অ্যাপ থেকে বের হওয়া যায়নি।");
         }
     }
 

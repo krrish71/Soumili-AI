@@ -233,7 +233,13 @@ public class MainActivity extends Activity {
         aiCard.addView(label("✧", 22, Color.rgb(174, 151, 255), true));
         aiCard.addView(label("Gemini AI", 14, Color.WHITE, true));
         aiCard.addView(label("AI সংযোগ সেটআপ", 11, Color.rgb(166, 180, 207), false));
+        aiCard.setClickable(true);
+        aiCard.setFocusable(true);
         aiCard.setOnClickListener(v -> showGeminiKeyDialog());
+        // Route taps on selectable child labels to the same setup dialog.
+        for (int i = 0; i < aiCard.getChildCount(); i++) {
+            aiCard.getChildAt(i).setOnClickListener(v -> showGeminiKeyDialog());
+        }
         row1.addView(contactsCard, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(0, -2, 1);
         aiParams.leftMargin = dp(12);

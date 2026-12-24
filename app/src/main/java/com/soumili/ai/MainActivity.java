@@ -25,9 +25,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.text.InputType;
 import android.content.SharedPreferences;
-import android.media.AudioManager;
-import android.os.Handler;
-import android.os.Looper;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import android.widget.LinearLayout;
@@ -48,15 +45,10 @@ public class MainActivity extends Activity {
     private boolean listening = false;
     private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
     private AiAssistant ai;
-    private AudioManager audioManager;
-    private final Handler soundHandler = new Handler(Looper.getMainLooper());
-    private int previousSystemVolume = -1;
-    private final Runnable restoreSystemSound = () -> restoreMicToggleSoundNow();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         ai = new AiAssistant(this);
-        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         buildScreen();
         initTts();
     }
@@ -263,33 +255,6 @@ public class MainActivity extends Activity {
         });
     }
 
-    // Temporarily silence Android recognition start/stop beeps, then restore the original volume.
-    private void silenceMicToggleSound() {
-        soundHandler.removeCallbacks(restoreSystemSound);
-        try {
-            if (audioManager != null) {
-                if (previousSystemVolume < 0) {
-                    previousSystemVolume = audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM);
-                }
-                audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0);
-            }
-        } catch (Exception ignored) { }
-    }
-
-    private void restoreMicToggleSound() {
-        soundHandler.removeCallbacks(restoreSystemSound);
-        soundHandler.postDelayed(restoreSystemSound, 800);
-    }
-
-    private void restoreMicToggleSoundNow() {
-        try {
-            if (audioManager != null && previousSystemVolume >= 0) {
-                audioManager.setStreamVolume(AudioManager.STREAM_SYSTEM, previousSystemVolume, 0);
-            }
-        } catch (Exception ignored) { }
-        previousSystemVolume = -1;
-    }
-
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_AUDIO && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceService();
@@ -364,7 +329,6 @@ public class MainActivity extends Activity {
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
         try {
-            silenceMicToggleSound();
             recognizer.startListening(intent);
         } catch (Exception e) {
             listening = false;
@@ -380,7 +344,6 @@ public class MainActivity extends Activity {
             recognizer = null;
         }
         listening = false;
-        restoreMicToggleSound();
     }
 
     private void handleCommand(String command) {
@@ -844,8 +807,6 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         stopRecognizer();
-        soundHandler.removeCallbacks(restoreSystemSound);
-        restoreMicToggleSoundNow();
         aiExecutor.shutdownNow();
         if (tts != null) {
             tts.stop();

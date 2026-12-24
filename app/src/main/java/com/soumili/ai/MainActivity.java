@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
         view.setTextColor(color);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setTextIsSelectable(true);
+        view.setLongClickable(true);
         if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return view;
     }

@@ -453,7 +453,7 @@ public class MainActivity extends Activity {
         }
         // Match WhatsApp names even when Bengali speech recognition inserts spaces
         // or uses alternate spellings (হোয়াটসঅ্যাপ / হোয়াটস এপ / WhatsApp).
-        String compactCommand = n.replaceAll("\\s+", "").replace('য়', 'য়');
+        String compactCommand = n.replaceAll("\\s+", "").replace("য়", "য়");
         boolean mentionsWhatsApp = containsAny(compactCommand,
             "হোয়াটসঅ্যাপ", "হোয়াটসএপ", "হোয়াটসাপ", "whatsapp");
         if (mentionsWhatsApp &&

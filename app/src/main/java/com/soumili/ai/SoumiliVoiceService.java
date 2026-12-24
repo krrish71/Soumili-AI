@@ -16,7 +16,7 @@ public final class SoumiliVoiceService extends Service {
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private SpeechRecognizer sr; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
-    private boolean running=false, speaking=false, busy=false, ttsReady=false, sleeping=false;
+    private boolean running=false, speaking=false, busy=false, ttsReady=false, sleeping=false, stopping=false;
 
     @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
     @Override public int onStartCommand(Intent in,int flags,int id){
@@ -49,7 +49,7 @@ public final class SoumiliVoiceService extends Service {
             ttsReady=v!=TextToSpeech.LANG_MISSING_DATA&&v!=TextToSpeech.LANG_NOT_SUPPORTED;tts.setSpeechRate(.9f);tts.setPitch(1.08f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 @Override public void onStart(String id){}
-                @Override public void onDone(String id){h.post(()->{speaking=false;if(running&&!busy)listen();});}
+                @Override public void onDone(String id){h.post(()->{speaking=false;if(running&&!busy&&!stopping)listen();});}
                 @Override public void onError(String id){h.post(()->{speaking=false;if(running&&!busy)listen();});}
             });
         }});
@@ -100,7 +100,7 @@ public final class SoumiliVoiceService extends Service {
     private boolean has(String s,String... terms){for(String t:terms)if(s.contains(t.toLowerCase(Locale.ROOT)))return true;return false;}
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}
     private void say(String text){if(!running)return;speaking=true;if(ttsReady&&tts!=null)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_reply");else{speaking=false;h.postDelayed(()->listen(),700);}}
-    private void sayStop(String text){if(ttsReady&&tts!=null){speaking=true;tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_stop");h.postDelayed(()->stopVoice(),2600);}else stopVoice();}
+    private void sayStop(String text){stopping=true;if(ttsReady&&tts!=null){speaking=true;tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_stop");h.postDelayed(()->stopVoice(),2600);}else stopVoice();}
     private void stopVoice(){
         running=false;h.removeCallbacksAndMessages(null);
         if(sr!=null){try{sr.cancel();sr.destroy();}catch(Exception ignored){}sr=null;}

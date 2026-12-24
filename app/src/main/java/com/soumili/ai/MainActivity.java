@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setTextColor(Color.rgb(55, 45, 85));
         title.setGravity(Gravity.CENTER);
+        title.setTextIsSelectable(true);
 
         status = new TextView(this);
         status.setText("আমি প্রস্তুত। কথা বলার জন্য নিচের বোতাম চাপুন।");
@@ -71,6 +72,7 @@ public class MainActivity extends Activity {
         status.setTextColor(Color.DKGRAY);
         status.setGravity(Gravity.CENTER);
         status.setPadding(8, 28, 8, 28);
+        status.setTextIsSelectable(true);
 
         Button listen = new Button(this);
         listen.setText("কথা বলুন");
@@ -315,6 +317,7 @@ public class MainActivity extends Activity {
         layout.setPadding(24, 8, 24, 0);
         TextView note = new TextView(this);
         note.setText("API key শুধু এই ফোনের অ্যাপের private storage-এ থাকবে; GitHub-এ যাবে না। কাউকে key পাঠাবে না।");
+        note.setTextIsSelectable(true);
         layout.addView(note);
         layout.addView(keyInput);
         new AlertDialog.Builder(this)

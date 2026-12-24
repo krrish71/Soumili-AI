@@ -166,8 +166,29 @@ public class MainActivity extends Activity {
 
     private void handleCommand(String command) {
         String raw = command == null ? "" : command.trim();
-        String n = raw.toLowerCase(Locale.ROOT);
+        String n = raw.toLowerCase(Locale.ROOT).replaceAll("[\\\\p{Punct}\\\\s]+", " ").trim();
         status.setText("তুমি বলেছ: " + raw);
+
+        // Calling Soumili by name is a supported conversational greeting.
+        // If a command follows the name, continue parsing that command.
+        String[] wakeNames = {"সৌমিলি", "সৌমিলী", "সুমিলি", "soumili", "soumi"};
+        boolean addressedToSoumili = false;
+        for (String wakeName : wakeNames) {
+            if (n.equals(wakeName)) {
+                speak("হ্যাঁ, বলো। আমি শুনছি।");
+                return;
+            }
+            if (n.startsWith(wakeName + " ")) {
+                raw = raw.substring(Math.min(raw.length(), wakeName.length())).trim();
+                n = raw.toLowerCase(Locale.ROOT);
+                addressedToSoumili = true;
+                break;
+            }
+        }
+        if (addressedToSoumili && n.isEmpty()) {
+            speak("হ্যাঁ, বলো। আমি শুনছি।");
+            return;
+        }
 
         // Financial and credential-related actions are intentionally unsupported.
         if (containsAny(n, "বিকাশ", "বিকাশে", "নগদ", "রকেট", "ব্যাংক", "bank",

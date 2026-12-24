@@ -9,6 +9,9 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.View;
+import android.widget.ScrollView;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.ContactsContract;
@@ -51,57 +54,216 @@ public class MainActivity extends Activity {
         initTts();
     }
 
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+
+    private GradientDrawable gradient(int start, int end, int radius, GradientDrawable.Orientation orientation) {
+        GradientDrawable drawable = new GradientDrawable(orientation, new int[]{start, end});
+        drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+
+    private TextView label(String value, float size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setTextIsSelectable(true);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+
+    private LinearLayout vertical() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    private TextView actionCard(String symbol, String heading, String sub, int accent, Runnable action) {
+        LinearLayout card = vertical();
+        card.setPadding(dp(16), dp(15), dp(16), dp(15));
+        card.setBackground(shape(Color.rgb(27, 38, 66), 20));
+        TextView icon = label(symbol, 23, accent, true);
+        TextView title = label(heading, 15, Color.WHITE, true);
+        TextView detail = label(sub, 11, Color.rgb(166, 180, 207), false);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(-1, -2);
+        titleParams.topMargin = dp(9);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
+        detailParams.topMargin = dp(3);
+        card.addView(icon);
+        card.addView(title, titleParams);
+        card.addView(detail, detailParams);
+        card.setOnClickListener(v -> action.run());
+        card.setClickable(true);
+        card.setFocusable(true);
+        return wrapCard(card);
+    }
+
+    private TextView wrapCard(View view) {
+        TextView unused = new TextView(this);
+        // Kept as a no-op helper target; action cards are added as their native layouts.
+        return unused;
+    }
+
     private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(28, 36, 28, 36);
-        root.setBackgroundColor(Color.rgb(248, 247, 252));
+        getWindow().setStatusBarColor(Color.rgb(11, 17, 35));
+        getWindow().setNavigationBarColor(Color.rgb(11, 17, 35));
+        getWindow().getDecorView().setSystemUiVisibility(0);
 
-        TextView title = new TextView(this);
-        title.setText("সৌমিলি AI");
-        title.setTextSize(30);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        title.setTextColor(Color.rgb(55, 45, 85));
-        title.setGravity(Gravity.CENTER);
-        title.setTextIsSelectable(true);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.rgb(11, 17, 35));
 
-        status = new TextView(this);
-        status.setText("আমি প্রস্তুত। কথা বলার জন্য নিচের বোতাম চাপুন।");
-        status.setTextSize(17);
-        status.setTextColor(Color.DKGRAY);
+        LinearLayout root = vertical();
+        root.setPadding(dp(22), dp(20), dp(22), dp(28));
+        scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView logo = label("S", 21, Color.WHITE, true);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(gradient(Color.rgb(39, 212, 226), Color.rgb(83, 105, 255), 17,
+            GradientDrawable.Orientation.TL_BR));
+        top.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout brand = vertical();
+        TextView name = label("SOUMILI AI", 16, Color.WHITE, true);
+        TextView tagline = label("YOUR PERSONAL ASSISTANT", 9, Color.rgb(139, 158, 193), true);
+        brand.addView(name);
+        brand.addView(tagline);
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(0, -2, 1);
+        brandParams.leftMargin = dp(12);
+        top.addView(brand, brandParams);
+
+        TextView ready = label("● প্রস্তুত", 11, Color.rgb(98, 235, 190), true);
+        ready.setPadding(dp(11), dp(8), dp(11), dp(8));
+        ready.setBackground(shape(Color.rgb(24, 55, 62), 30));
+        top.addView(ready);
+        root.addView(top);
+
+        TextView greeting = label("হ্যালো! ✨", 28, Color.WHITE, true);
+        LinearLayout.LayoutParams greetingParams = new LinearLayout.LayoutParams(-1, -2);
+        greetingParams.topMargin = dp(30);
+        root.addView(greeting, greetingParams);
+        TextView intro = label("আজ কী করতে পারি তোমার জন্য?", 15, Color.rgb(166, 180, 207), false);
+        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
+        introParams.topMargin = dp(5);
+        root.addView(intro, introParams);
+
+        LinearLayout hero = vertical();
+        hero.setGravity(Gravity.CENTER);
+        hero.setPadding(dp(20), dp(24), dp(20), dp(22));
+        hero.setBackground(gradient(Color.rgb(31, 61, 111), Color.rgb(28, 35, 78), 28,
+            GradientDrawable.Orientation.TL_BR));
+        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, -2);
+        heroParams.topMargin = dp(24);
+
+        TextView orb = label("✦", 43, Color.WHITE, true);
+        orb.setGravity(Gravity.CENTER);
+        orb.setBackground(gradient(Color.rgb(45, 220, 226), Color.rgb(94, 103, 255), 100,
+            GradientDrawable.Orientation.TL_BR));
+        orb.setElevation(dp(8));
+        LinearLayout.LayoutParams orbParams = new LinearLayout.LayoutParams(dp(92), dp(92));
+        hero.addView(orb, orbParams);
+
+        TextView ask = label("সৌমিলির সাথে কথা বলো", 19, Color.WHITE, true);
+        ask.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams askParams = new LinearLayout.LayoutParams(-1, -2);
+        askParams.topMargin = dp(18);
+        hero.addView(ask, askParams);
+
+        status = label("আমি প্রস্তুত। নিচের বোতাম চাপলে শুনতে শুরু করব।", 13,
+            Color.rgb(194, 211, 239), false);
         status.setGravity(Gravity.CENTER);
-        status.setPadding(8, 28, 8, 28);
-        status.setTextIsSelectable(true);
+        status.setPadding(dp(8), dp(8), dp(8), dp(12));
+        hero.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
-        Button listen = new Button(this);
-        listen.setText("কথা বলুন");
+        TextView listen = label("🎙   কথা বলুন", 16, Color.rgb(9, 24, 48), true);
+        listen.setGravity(Gravity.CENTER);
+        listen.setPadding(dp(24), dp(15), dp(24), dp(15));
+        listen.setBackground(gradient(Color.rgb(71, 231, 220), Color.rgb(106, 174, 255), 18,
+            GradientDrawable.Orientation.LEFT_RIGHT));
         listen.setOnClickListener(v -> startListening());
+        hero.addView(listen, new LinearLayout.LayoutParams(-1, -2));
 
-        Button stopSpeech = new Button(this);
-        stopSpeech.setText("কথা থামান");
+        TextView stopSpeech = label("কথা থামান", 12, Color.rgb(206, 218, 239), true);
+        stopSpeech.setGravity(Gravity.CENTER);
+        stopSpeech.setPadding(dp(12), dp(12), dp(12), dp(4));
         stopSpeech.setOnClickListener(v -> stopSpeaking());
+        hero.addView(stopSpeech, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(hero, heroParams);
 
-        Button contacts = new Button(this);
-        contacts.setText("কন্টাক্ট নির্বাচন করুন");
-        contacts.setOnClickListener(v -> pickContact());
+        TextView quickTitle = label("দ্রুত কাজ", 18, Color.WHITE, true);
+        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(-1, -2);
+        quickParams.topMargin = dp(28);
+        root.addView(quickTitle, quickParams);
 
-        Button aiSettings = new Button(this);
-        aiSettings.setText("Gemini AI সেটআপ");
-        aiSettings.setOnClickListener(v -> showGeminiKeyDialog());
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.topMargin = dp(13);
+        LinearLayout contactsCard = vertical();
+        contactsCard.setPadding(dp(15), dp(15), dp(12), dp(15));
+        contactsCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
+        contactsCard.addView(label("👥", 22, Color.rgb(91, 220, 255), true));
+        contactsCard.addView(label("কন্টাক্ট", 14, Color.WHITE, true));
+        contactsCard.addView(label("নম্বর খুঁজুন", 11, Color.rgb(166, 180, 207), false));
+        contactsCard.setOnClickListener(v -> pickContact());
+        LinearLayout aiCard = vertical();
+        aiCard.setPadding(dp(15), dp(15), dp(12), dp(15));
+        aiCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
+        aiCard.addView(label("✧", 22, Color.rgb(174, 151, 255), true));
+        aiCard.addView(label("Gemini AI", 14, Color.WHITE, true));
+        aiCard.addView(label("AI সংযোগ সেটআপ", 11, Color.rgb(166, 180, 207), false));
+        aiCard.setOnClickListener(v -> showGeminiKeyDialog());
+        row1.addView(contactsCard, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(0, -2, 1);
+        aiParams.leftMargin = dp(12);
+        row1.addView(aiCard, aiParams);
+        root.addView(row1, rowParams);
 
-        Button accessibility = new Button(this);
-        accessibility.setText("অ্যাপ নিয়ন্ত্রণ সেটিংস");
-        accessibility.setOnClickListener(v -> openAccessibilitySettings());
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams row2Params = new LinearLayout.LayoutParams(-1, -2);
+        row2Params.topMargin = dp(12);
+        LinearLayout accessCard = vertical();
+        accessCard.setPadding(dp(15), dp(15), dp(12), dp(15));
+        accessCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
+        accessCard.addView(label("⌘", 22, Color.rgb(255, 190, 112), true));
+        accessCard.addView(label("অ্যাপ নিয়ন্ত্রণ", 14, Color.WHITE, true));
+        accessCard.addView(label("অনুমতি ও সেটিংস", 11, Color.rgb(166, 180, 207), false));
+        accessCard.setOnClickListener(v -> openAccessibilitySettings());
+        LinearLayout helpCard = vertical();
+        helpCard.setPadding(dp(15), dp(15), dp(12), dp(15));
+        helpCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
+        helpCard.addView(label("◉", 22, Color.rgb(112, 235, 185), true));
+        helpCard.addView(label("ভয়েস সহায়তা", 14, Color.WHITE, true));
+        helpCard.addView(label("কথা বলুন ও শুনুন", 11, Color.rgb(166, 180, 207), false));
+        helpCard.setOnClickListener(v -> startListening());
+        row2.addView(accessCard, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(0, -2, 1);
+        helpParams.leftMargin = dp(12);
+        row2.addView(helpCard, helpParams);
+        root.addView(row2, row2Params);
 
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(status, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(listen, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(stopSpeech, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(contacts, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(aiSettings, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(accessibility, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(root);
+        TextView footer = label("সৌমিলি AI  •  সহজ, নিরাপদ, তোমার পাশে", 11,
+            Color.rgb(112, 130, 163), false);
+        footer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
+        footerParams.topMargin = dp(26);
+        root.addView(footer, footerParams);
+
+        setContentView(scroll);
     }
 
     private void initTts() {

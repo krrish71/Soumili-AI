@@ -47,7 +47,7 @@ public final class AiAssistant {
         JSONObject body = new JSONObject().put("contents", history)
             .put("systemInstruction", new JSONObject().put("parts",
                 new JSONArray().put(new JSONObject().put("text",
-                    "তুমি সৌমিলি, একজন বন্ধুসুলভ ব্যক্তিগত সহকারী। স্বাভাবিক, সাবলীল বাংলায় উত্তর দাও; ব্যবহারকারী ইংরেজিতে বললে ইংরেজিতে উত্তর দাও। সংক্ষিপ্ত কিন্তু প্রয়োজনমতো বিস্তারিত হও। আর্থিক অ্যাপ, লেনদেন, OTP, PIN বা পাসওয়ার্ডে সহায়তা করবে না।"))))
+                    "তুমি সৌমিলি, একজন দক্ষ, বিচক্ষণ ও বন্ধুসুলভ AI ব্যক্তিগত সহকারী। ব্যবহারকারীর প্রশ্নের উদ্দেশ্য আগে বুঝে তারপর উত্তর দাও। স্বাভাবিক, সাবলীল ও প্রাঞ্জল বাংলায় উত্তর দাও; ব্যবহারকারী ইংরেজিতে লিখলে ইংরেজিতে উত্তর দাও। শুধু সাধারণ বা উপর উপর উত্তর দেবে না: প্রয়োজন হলে বিষয়টি বিশ্লেষণ করো, গুরুত্বপূর্ণ তথ্য ও অনুমান আলাদা করো, সম্ভাব্য বিকল্পের সুবিধা-অসুবিধা ও ঝুঁকি বিবেচনা করো, এবং সবচেয়ে বাস্তবসম্মত কৌশল/সিদ্ধান্তটি কারণসহ প্রস্তাব করো। জটিল কাজে ধাপে ধাপে কার্যকর পরিকল্পনা, অগ্রাধিকার, সম্ভাব্য বাধা ও বিকল্প পথ দাও। তথ্য নিশ্চিত না হলে বানিয়ে বলবে না; অনিশ্চয়তা স্পষ্ট করবে এবং প্রয়োজন হলে একটি নির্দিষ্ট প্রশ্ন করবে। অপ্রয়োজনীয় ভূমিকা, পুনরাবৃত্তি ও ফাঁকা কথা এড়িয়ে সরাসরি উত্তর দাও। ব্যবহারকারীর আগের কথোপকথনের প্রাসঙ্গিক তথ্য থাকলে তা কাজে লাগাও। আর্থিক অ্যাপ, ব্যাংকিং/মোবাইল ফাইন্যান্স লেনদেন, OTP, PIN বা পাসওয়ার্ডে প্রবেশ/পড়তে/ব্যবহার করতে সহায়তা করবে না।"))))
             .put("generationConfig", new JSONObject().put("temperature", 0.7).put("maxOutputTokens", 900));
         JSONObject response = post(
             "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent",
@@ -79,7 +79,7 @@ public final class AiAssistant {
         trim(history);
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "system").put("content",
-            "You are Soumili, a friendly personal assistant. Reply naturally in fluent Bengali unless the user writes in English. Be concise but helpful. Never assist with financial app access, transactions, OTPs, PINs, or passwords."));
+            "You are Soumili, a thoughtful, capable and friendly AI personal assistant. Understand the user's goal before answering. Reply naturally in fluent Bengali unless the user writes in English. Give strategic, well-reasoned and practical answers: analyze the issue, distinguish facts from assumptions, compare relevant options and trade-offs, consider risks, and recommend a realistic course of action with reasons. For complex tasks, provide prioritized actionable steps, likely obstacles and fallback options. Never invent facts; state uncertainty and ask one focused question only when necessary. Avoid filler and repetition. Use relevant conversation context when available. Never help access financial apps, perform financial transactions, or read/use OTPs, PINs or passwords."));
         for (int i = 0; i < history.length(); i++) {
             JSONObject item = history.getJSONObject(i);
             String role = item.optString("role");
@@ -125,11 +125,23 @@ public final class AiAssistant {
     }
 
     private String apiError(int code, String raw) {
-        if (code == 401 || code == 403) return "API Key ভুল, নিষ্ক্রিয় অথবা অনুমতি নেই (HTTP " + code + ")।";
-        if (code == 429) return "API quota বা billing limit শেষ হয়েছে।";
-        if (code == 400) return "API request গ্রহণ করা হয়নি। Model বা API সেটিংস পরীক্ষা করুন।";
-        if (code >= 500) return "AI সেবার সার্ভারে সমস্যা (HTTP " + code + ")। পরে চেষ্টা করুন।";
-        return "AI request ব্যর্থ হয়েছে (HTTP " + code + ")।";
+        String detail = "";
+        try {
+            JSONObject error = new JSONObject(raw).optJSONObject("error");
+            if (error != null) {
+                detail = error.optString("message", "");
+                String status = error.optString("status", "");
+                String type = error.optString("type", "");
+                if (!status.isEmpty()) detail += " [" + status + "]";
+                if (!type.isEmpty()) detail += " [" + type + "]";
+            }
+        } catch (Exception ignored) { }
+        if (code == 401 || code == 403) return "API Key ভুল, নিষ্ক্রিয় অথবা অনুমতি নেই (HTTP " + code + "). " + detail;
+        if (code == 404) return "API endpoint বা নির্বাচিত AI model পাওয়া যায়নি (HTTP 404)। AI সেটিংসে provider/model access পরীক্ষা করুন। " + detail;
+        if (code == 429) return "API quota বা billing limit শেষ হয়েছে (HTTP 429)। " + detail;
+        if (code == 400) return "API request গ্রহণ করা হয়নি (HTTP 400)। " + detail;
+        if (code >= 500) return "AI সেবার সার্ভারে সমস্যা (HTTP " + code + ")। পরে চেষ্টা করুন। " + detail;
+        return "AI request ব্যর্থ হয়েছে (HTTP " + code + ")। " + detail;
     }
 
     private String readAll(InputStream stream) throws Exception {

@@ -19,6 +19,11 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.EditText;
+import android.text.InputType;
+import android.content.SharedPreferences;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
@@ -34,9 +39,14 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private boolean listening = false;
+    private SharedPreferences preferences;
+    private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
+    private GeminiAssistant gemini;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        preferences = getSharedPreferences("soumili_private", MODE_PRIVATE);
+        gemini = new GeminiAssistant();
         buildScreen();
         initTts();
     }
@@ -70,7 +80,7 @@ public class MainActivity extends Activity {
         contacts.setText("কন্টাক্ট নির্বাচন করুন");
         contacts.setOnClickListener(v -> pickContact());
 
-        Button accessibility = new Button(this);
+        Button aiSettings = new Button(this);\n        aiSettings.setText("Gemini AI সেটআপ");\n        aiSettings.setOnClickListener(v -> showGeminiKeyDialog());\n\n        Button accessibility = new Button(this);
         accessibility.setText("অ্যাপ নিয়ন্ত্রণ সেটিংস");
         accessibility.setOnClickListener(v -> openAccessibilitySettings());
 
@@ -254,7 +264,63 @@ public class MainActivity extends Activity {
             openDialer("");
             return;
         }
-        speak("নির্দেশটি বুঝেছি, তবে এই কাজটি এখনো যুক্ত হয়নি।");
+        answerWithGemini(raw);
+    }
+
+    private void showGeminiKeyDialog() {
+        EditText keyInput = new EditText(this);
+        keyInput.setSingleLine(true);
+        keyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        keyInput.setHint("Google AI Studio API Key");
+        String saved = preferences.getString("gemini_api_key", "");
+        if (!saved.isEmpty()) keyInput.setText(saved);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(24, 8, 24, 0);
+        TextView note = new TextView(this);
+        note.setText("API key শুধু এই ফোনের অ্যাপের private storage-এ থাকবে; GitHub-এ যাবে না। কাউকে key পাঠাবে না।");
+        layout.addView(note);
+        layout.addView(keyInput);
+        new AlertDialog.Builder(this)
+            .setTitle("Gemini AI সংযোগ")
+            .setView(layout)
+            .setNegativeButton("বাতিল", null)
+            .setNeutralButton("Key মুছুন", (d, w) -> {
+                preferences.edit().remove("gemini_api_key").apply();
+                speak("Gemini API key মুছে ফেলা হয়েছে।");
+            })
+            .setPositiveButton("সংরক্ষণ", (d, w) -> {
+                String key = keyInput.getText().toString().trim();
+                if (key.isEmpty()) {
+                    preferences.edit().remove("gemini_api_key").apply();
+                    speak("API key সরানো হয়েছে।");
+                } else {
+                    preferences.edit().putString("gemini_api_key", key).apply();
+                    speak("Gemini AI সংযোগের key সংরক্ষণ করা হয়েছে।");
+                }
+            }).show();
+    }
+
+    private void answerWithGemini(String question) {
+        String apiKey = preferences.getString("gemini_api_key", "");
+        if (apiKey.isEmpty()) {
+            speak("সাধারণ প্রশ্নের উত্তর দিতে Gemini AI সংযোগ প্রয়োজন। Gemini AI সেটআপ বোতামে গিয়ে API key যোগ করো।");
+            return;
+        }
+        status.setText("সৌমিলি ভাবছে…");
+        aiExecutor.execute(() -> {
+            try {
+                String answer = gemini.ask(apiKey, question);
+                runOnUiThread(() -> {
+                    if (!isFinishing()) speak(answer);
+                });
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "" : e.getMessage();
+                runOnUiThread(() -> {
+                    if (!isFinishing()) speak("Gemini থেকে উত্তর পাওয়া যায়নি। " + message);
+                });
+            }
+        });
     }
 
     private boolean containsAny(String value, String... words) {
@@ -436,6 +502,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         stopRecognizer();
+        aiExecutor.shutdownNow();
         if (tts != null) {
             tts.stop();
             tts.shutdown();

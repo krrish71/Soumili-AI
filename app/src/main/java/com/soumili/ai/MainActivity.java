@@ -105,15 +105,41 @@ public class MainActivity extends Activity {
     private void initTts() {
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS && tts != null) {
-                int language = tts.setLanguage(new Locale("bn", "BD"));
-                if (language == TextToSpeech.LANG_MISSING_DATA ||
-                    language == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    language = tts.setLanguage(new Locale("bn", "IN"));
+                boolean femaleVoiceSelected = false;
+                try {
+                    if (tts.getVoices() != null) {
+                        for (android.speech.tts.Voice voice : tts.getVoices()) {
+                            String voiceName = voice.getName().toLowerCase(Locale.ROOT);
+                            Locale voiceLocale = voice.getLocale();
+                            boolean bengali = "bn".equalsIgnoreCase(voiceLocale.getLanguage());
+                            boolean female = voiceName.contains("female") ||
+                                voiceName.contains("woman") ||
+                                voiceName.contains("-bnf") ||
+                                voiceName.contains("nabanita");
+                            if (bengali && female) {
+                                tts.setVoice(voice);
+                                femaleVoiceSelected = true;
+                                break;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) { }
+
+                int language;
+                if (femaleVoiceSelected) {
+                    language = tts.setLanguage(tts.getVoice().getLocale());
+                } else {
+                    language = tts.setLanguage(new Locale("bn", "BD"));
+                    if (language == TextToSpeech.LANG_MISSING_DATA ||
+                        language == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        language = tts.setLanguage(new Locale("bn", "IN"));
+                    }
                 }
                 ttsReady = language != TextToSpeech.LANG_MISSING_DATA &&
                     language != TextToSpeech.LANG_NOT_SUPPORTED;
-                tts.setSpeechRate(0.92f);
-                tts.setPitch(1.02f);
+                // A gentle pace and slightly brighter pitch for a soft feminine sound.
+                tts.setSpeechRate(0.88f);
+                tts.setPitch(1.12f);
             }
         });
     }

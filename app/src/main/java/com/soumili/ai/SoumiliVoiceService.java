@@ -16,7 +16,7 @@ public final class SoumiliVoiceService extends Service {
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private SpeechRecognizer sr; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
-    private boolean running=false, speaking=false, busy=false, ttsReady=false;
+    private boolean running=false, speaking=false, busy=false, ttsReady=false, sleeping=false;
 
     @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
     @Override public int onStartCommand(Intent in,int flags,int id){
@@ -76,7 +76,14 @@ public final class SoumiliVoiceService extends Service {
         String n=raw==null?"":raw.toLowerCase(Locale.ROOT).replaceAll("[\\p{Punct}\\s]+"," ").trim();
         if(n.isEmpty()){h.postDelayed(()->listen(),300);return;}
         if(has(n,"bye soumili","বাই সৌমিলি","বিদায় সৌমিলি","বিদায় সৌমিলি","সৌমিলি বন্ধ কর","পুরোপুরি বন্ধ")){sayStop("ঠিক আছে। সৌমিলি সম্পূর্ণ বন্ধ হচ্ছে।");return;}
-        if(has(n,"bye","বাই","ঘুমাও","শোনা বন্ধ কর")){sayStop("ঠিক আছে। আবার ডাকলে ফিরে আসব।");return;}
+        if(has(n,"bye","বাই","ঘুমাও","শোনা বন্ধ কর")){sleeping=true;say("ঠিক আছে। আবার সৌমিলি বলে ডাকলে শুনব।");return;}
+        if(sleeping){
+            if(has(n,"সৌমিলি","সৌমিলী","সুমিলি","soumili","soumi")){sleeping=false;say("হ্যাঁ, বলো। আমি শুনছি।");}
+            else h.postDelayed(()->listen(),300);
+            return;
+        }
+        if(n.equals("সৌমিলি")||n.equals("সৌমিলী")||n.equals("soumili")||n.equals("soumi")){say("হ্যাঁ, বলো। আমি শুনছি।");return;}
+        if(n.startsWith("সৌমিলি "))n=raw.substring(Math.min(raw.length(),"সৌমিলি".length())).trim().toLowerCase(Locale.ROOT);
         if(has(n,"বিকাশ","নগদ","রকেট","ব্যাংক","bank","bkash","nagad","rocket","otp","ওটিপি","পিন","পাসওয়ার্ড","পাসওয়ার্ড","password")){say("নিরাপত্তার জন্য আর্থিক অ্যাপ, লেনদেন, OTP, PIN বা পাসওয়ার্ডে আমি কাজ করি না।");return;}
         if(has(n,"বন্ধ কর","বন্ধ করো","close app","close this app","বের হও","বেরিয়ে যাও","বেরিয়ে যাও")){
             Intent i=new Intent(SoumiliAccessibilityService.ACTION_GO_HOME);i.setPackage(getPackageName());sendBroadcast(i);say("অ্যাপ থেকে বের হচ্ছি।");return;

@@ -52,7 +52,9 @@ public final class SoumiliAccessibilityService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
-        IntentFilter filter = new IntentFilter(ACTION_CLICK_VISIBLE_TEXT);
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(ACTION_CLICK_VISIBLE_TEXT);
+        filter.addAction(ACTION_GO_HOME);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(commandReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {

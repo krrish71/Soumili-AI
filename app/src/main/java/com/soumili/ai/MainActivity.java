@@ -699,10 +699,30 @@ public class MainActivity extends Activity {
         status.setText("কথা বলা থামানো হয়েছে।");
     }
 
+    // Strip Markdown formatting before TTS so symbols are not spoken aloud.
+    private String cleanForSpeech(String message) {
+        if (message == null) return "";
+        String text = message;
+        // Keep link labels, but omit the URL.
+        text = text.replaceAll("\\[([^\\]]+)\\]\\((https?://[^)]+)\\)", "$1");
+        text = text.replace("```", " ").replace("`", "");
+        text = text.replaceAll("\\*{1,3}", "");
+        text = text.replaceAll("_{1,3}", "");
+        text = text.replace("~~", "");
+        text = text.replaceAll("(?m)^\\s{0,3}#{1,6}\\s*", "");
+        text = text.replaceAll("(?m)^\\s*>\\s?", "");
+        text = text.replaceAll("(?m)^\\s*[-+•]\\s+", "");
+        text = text.replaceAll("(?m)^\\s*\\d+[.)]\\s+", "");
+        text = text.replaceAll("[ \\t]{2,}", " ");
+        text = text.replaceAll("\\n{3,}", "\\n\\n");
+        return text.trim();
+    }
+
     private void speak(String message) {
         status.setText(message);
-        if (ttsReady && tts != null) {
-            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
+        String spoken = cleanForSpeech(message);
+        if (ttsReady && tts != null && !spoken.isEmpty()) {
+            tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
         }
     }
 

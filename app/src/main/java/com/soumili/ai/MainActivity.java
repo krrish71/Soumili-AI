@@ -383,6 +383,13 @@ public class MainActivity extends Activity {
             return;
         }
 
+        // Answer Soumili's own name locally; do not call the AI API for this simple identity question.
+        if (containsAny(n, "তোমার নাম", "আপনার নাম", "তুমি কে", "কে তুমি",
+                "তোমাকে কি বলে", "তোমার পরিচয়", "তোমার পরিচয়")) {
+            speak("আমার নাম সৌমিলি।");
+            return;
+        }
+
         // Financial and credential-related actions are intentionally unsupported.
         if (containsAny(n, "বিকাশ", "বিকাশে", "নগদ", "রকেট", "ব্যাংক", "bank",
                 "bkash", "bKash", "nagad", "rocket", "otp", "পিন", "পাসওয়ার্ড")) {

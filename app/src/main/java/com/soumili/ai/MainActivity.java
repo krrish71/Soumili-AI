@@ -475,11 +475,11 @@ public class MainActivity extends Activity {
             return;
         }
         if (containsAny(n, "মেসেঞ্জার", "messenger")) {
-            confirmOpenApp("com.facebook.orca", "Messenger");
+            launch("com.facebook.orca", "Messenger");
             return;
         }
         if (containsAny(n, "ফেসবুক", "facebook")) {
-            confirmOpenApp("com.facebook.katana", "Facebook");
+            launch("com.facebook.katana", "Facebook");
             return;
         }
         if (containsAny(n, "ফোন", "ডায়ালার", "ডায়ালার", "dialer")) {

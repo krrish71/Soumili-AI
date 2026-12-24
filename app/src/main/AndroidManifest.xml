@@ -53,4 +53,5 @@
                 android:resource="@xml/soumili_accessibility_config" />
         </service>
     </application>
+    <!-- Build includes the foreground voice service implementation. -->
 </manifest>

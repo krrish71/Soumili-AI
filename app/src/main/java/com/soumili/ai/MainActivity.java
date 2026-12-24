@@ -225,17 +225,7 @@ public class MainActivity extends Activity {
         contactsCard.addView(label("কন্টাক্ট", 14, Color.WHITE, true));
         contactsCard.addView(label("নম্বর খুঁজুন", 11, Color.rgb(166, 180, 207), false));
         contactsCard.setOnClickListener(v -> pickContact());
-        LinearLayout aiCard = vertical();
-        aiCard.setPadding(dp(15), dp(15), dp(12), dp(15));
-        aiCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
-        aiCard.addView(label("✧", 22, Color.rgb(174, 151, 255), true));
-        aiCard.addView(label("Gemini AI", 14, Color.WHITE, true));
-        aiCard.addView(label("স্বয়ংক্রিয় AI সংযোগ", 11, Color.rgb(166, 180, 207), false));
-        aiCard.setClickable(false);
-        row1.addView(contactsCard, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(0, -2, 1);
-        aiParams.leftMargin = dp(12);
-        row1.addView(aiCard, aiParams);
+        row1.addView(contactsCard, new LinearLayout.LayoutParams(-1, -2));
         root.addView(row1, rowParams);
 
         LinearLayout row2 = new LinearLayout(this);

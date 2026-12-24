@@ -36,6 +36,7 @@ public final class GeminiAssistant {
             connection.setReadTimeout(60000);
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            connection.setRequestProperty("User-Agent", "SoumiliAI-Android/1.0");
 
             byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
             try (OutputStream out = connection.getOutputStream()) {

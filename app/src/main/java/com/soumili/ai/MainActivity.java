@@ -40,6 +40,7 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 1001;
     private static final int REQ_CONTACT = 1002;
+    private static final int REQ_NOTIFICATIONS = 1003;
     private TextView status;
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
@@ -301,8 +302,9 @@ public class MainActivity extends Activity {
             else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             return;
         }
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_AUDIO);
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("notification_permission_asked", false)) {
+            getPreferences(0).edit().putBoolean("notification_permission_asked", true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFICATIONS);
         }
         try {
             Intent service = new Intent(this, SoumiliVoiceService.class);

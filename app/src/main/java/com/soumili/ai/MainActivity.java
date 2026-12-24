@@ -3,6 +3,7 @@ package com.soumili.ai;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.provider.Settings;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
@@ -57,6 +58,10 @@ public class MainActivity extends Activity {
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
         root.addView(listen, new LinearLayout.LayoutParams(-1, -2));
+        Button accessibility = new Button(this);
+        accessibility.setText("অ্যাপ নিয়ন্ত্রণের অনুমতি দিন");
+        accessibility.setOnClickListener(v -> openAccessibilitySettings());
+        root.addView(accessibility, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
     }
 
@@ -108,10 +113,26 @@ public class MainActivity extends Activity {
     private void handleCommand(String command) {
         status.setText("তুমি বলেছ: " + command);
         String n = command.toLowerCase(Locale.ROOT);
+        if (n.contains("অ্যাপ নিয়ন্ত্রণ") || n.contains("accessibility")) { openAccessibilitySettings(); return; }
+        if (n.contains("ফোন") || n.contains("ডায়ালার") || n.contains("dialer")) { openSystemApp("android.intent.action.DIAL", "Phone"); return; }
+        if (n.contains("কন্টাক্ট") || n.contains("contact")) { openSystemApp("android.intent.action.VIEW", "Contacts"); return; }
         if (n.contains("ফেসবুক") || n.contains("facebook")) { launch("com.facebook.katana", "Facebook"); return; }
         if (n.contains("হোয়াটসঅ্যাপ") || n.contains("হোয়াটসঅ্যাপ") || n.contains("whatsapp")) { launch("com.whatsapp", "WhatsApp"); return; }
         if (n.contains("মেসেঞ্জার") || n.contains("messenger")) { launch("com.facebook.orca", "Messenger"); return; }
         speak("তোমার নির্দেশটি পেয়েছি। এই কাজটি পরবর্তী ধাপে যুক্ত করা হবে।");
+    }
+
+    private void openAccessibilitySettings() {
+        try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+        catch (Exception e) { speak("Accessibility Settings খোলা যায়নি।"); }
+    }
+
+    private void openSystemApp(String action, String name) {
+        try {
+            Intent i = new Intent(action);
+            if ("android.intent.action.VIEW".equals(action)) i.setType("vnd.android.cursor.dir/contact");
+            startActivity(i);
+        } catch (Exception e) { speak(name + " খোলা যায়নি।"); }
     }
 
     private void launch(String pkg, String name) {

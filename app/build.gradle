@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def buildVersionCode = providers.environmentVariable("VERSION_CODE").getOrElse("21").toInteger()
+def buildVersionName = "1.0.${buildVersionCode}"
+
 android {
     namespace 'com.soumili.ai'
     compileSdk 36
@@ -10,18 +13,18 @@ android {
         applicationId 'com.soumili.ai'
         minSdk 26
         targetSdk 36
-        versionCode (System.getenv('VERSION_CODE') ?: '21').toInteger()
-        versionName "1.0.${System.getenv('VERSION_CODE') ?: '21'}"
+        versionCode = buildVersionCode
+        versionName = buildVersionName
     }
 
     signingConfigs {
         release {
-            def ks = System.getenv('KEYSTORE_FILE')
+            def ks = providers.environmentVariable("KEYSTORE_FILE").getOrNull()
             if (ks != null && !ks.isEmpty()) {
-                storeFile file(ks)
-                storePassword System.getenv('KEYSTORE_PASSWORD')
-                keyAlias System.getenv('KEY_ALIAS')
-                keyPassword System.getenv('KEY_PASSWORD')
+                storeFile = file(ks)
+                storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").getOrNull()
+                keyAlias = providers.environmentVariable("KEY_ALIAS").getOrNull()
+                keyPassword = providers.environmentVariable("KEY_PASSWORD").getOrNull()
             }
         }
     }

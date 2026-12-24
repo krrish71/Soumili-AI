@@ -158,15 +158,6 @@ public class MainActivity extends Activity {
         top.addView(ready);
         root.addView(top);
 
-        TextView greeting = label("হ্যালো! ✨", 28, Color.WHITE, true);
-        LinearLayout.LayoutParams greetingParams = new LinearLayout.LayoutParams(-1, -2);
-        greetingParams.topMargin = dp(30);
-        root.addView(greeting, greetingParams);
-        TextView intro = label("আজ কী করতে পারি তোমার জন্য?", 15, Color.rgb(166, 180, 207), false);
-        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
-        introParams.topMargin = dp(5);
-        root.addView(intro, introParams);
-
         TextView aiSettings = label("⚙   AI সেটিংস  •  Gemini / ChatGPT", 14, Color.rgb(91, 220, 255), true);
         aiSettings.setGravity(Gravity.CENTER);
         aiSettings.setPadding(dp(14), dp(13), dp(14), dp(13));
@@ -218,49 +209,6 @@ public class MainActivity extends Activity {
         stopSpeech.setOnClickListener(v -> stopSpeaking());
         hero.addView(stopSpeech, new LinearLayout.LayoutParams(-1, -2));
         root.addView(hero, heroParams);
-
-        TextView quickTitle = label("দ্রুত কাজ", 18, Color.WHITE, true);
-        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(-1, -2);
-        quickParams.topMargin = dp(28);
-        root.addView(quickTitle, quickParams);
-
-        LinearLayout row1 = new LinearLayout(this);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.topMargin = dp(13);
-        LinearLayout contactsCard = vertical();
-        contactsCard.setPadding(dp(15), dp(15), dp(12), dp(15));
-        contactsCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
-        contactsCard.addView(label("👥", 22, Color.rgb(91, 220, 255), true));
-        contactsCard.addView(label("কন্টাক্ট", 14, Color.WHITE, true));
-        contactsCard.addView(label("নম্বর খুঁজুন", 11, Color.rgb(166, 180, 207), false));
-        contactsCard.setOnClickListener(v -> pickContact());
-        row1.addView(contactsCard, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(row1, rowParams);
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams row2Params = new LinearLayout.LayoutParams(-1, -2);
-        row2Params.topMargin = dp(12);
-        LinearLayout accessCard = vertical();
-        accessCard.setPadding(dp(15), dp(15), dp(12), dp(15));
-        accessCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
-        accessCard.addView(label("⌘", 22, Color.rgb(255, 190, 112), true));
-        accessCard.addView(label("অ্যাপ নিয়ন্ত্রণ", 14, Color.WHITE, true));
-        accessCard.addView(label("অনুমতি ও সেটিংস", 11, Color.rgb(166, 180, 207), false));
-        accessCard.setOnClickListener(v -> openAccessibilitySettings());
-        LinearLayout helpCard = vertical();
-        helpCard.setPadding(dp(15), dp(15), dp(12), dp(15));
-        helpCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
-        helpCard.addView(label("◉", 22, Color.rgb(112, 235, 185), true));
-        helpCard.addView(label("ভয়েস সহায়তা", 14, Color.WHITE, true));
-        helpCard.addView(label("কথা বলুন ও শুনুন", 11, Color.rgb(166, 180, 207), false));
-        helpCard.setOnClickListener(v -> startListening());
-        row2.addView(accessCard, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams helpParams = new LinearLayout.LayoutParams(0, -2, 1);
-        helpParams.leftMargin = dp(12);
-        row2.addView(helpCard, helpParams);
-        root.addView(row2, row2Params);
 
         TextView footer = label("সৌমিলি AI  •  সহজ, নিরাপদ, তোমার পাশে", 11,
             Color.rgb(112, 130, 163), false);

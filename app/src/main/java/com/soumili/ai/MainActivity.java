@@ -451,7 +451,12 @@ public class MainActivity extends Activity {
             confirmDial(raw);
             return;
         }
-        if (containsAny(n, "হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ", "whatsapp") &&
+        // Match WhatsApp names even when Bengali speech recognition inserts spaces
+        // or uses alternate spellings (হোয়াটসঅ্যাপ / হোয়াটস এপ / WhatsApp).
+        String compactCommand = n.replaceAll("\\s+", "").replace('য়', 'য়');
+        boolean mentionsWhatsApp = containsAny(compactCommand,
+            "হোয়াটসঅ্যাপ", "হোয়াটসএপ", "হোয়াটসাপ", "whatsapp");
+        if (mentionsWhatsApp &&
             containsAny(n, "পাঠাও", "মেসেজ", "লিখে দাও", "send")) {
             String message = extractMessage(raw);
             if (message.isEmpty()) {
@@ -475,10 +480,6 @@ public class MainActivity extends Activity {
         }
         if (containsAny(n, "মেসেঞ্জার", "messenger")) {
             confirmOpenApp("com.facebook.orca", "Messenger");
-            return;
-        }
-        if (containsAny(n, "হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ", "whatsapp")) {
-            confirmOpenApp("com.whatsapp", "WhatsApp");
             return;
         }
         if (containsAny(n, "ফেসবুক", "facebook")) {

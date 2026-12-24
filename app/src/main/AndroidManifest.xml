@@ -7,6 +7,8 @@
         <package android:name="com.facebook.katana" />
         <package android:name="com.whatsapp" />
         <package android:name="com.facebook.orca" />
+        <package android:name="com.google.android.dialer" />
+        <package android:name="com.android.contacts" />
     </queries>
     <application android:allowBackup="false" android:label="Soumili AI"
         android:supportsRtl="true" android:theme="@style/AppTheme">
@@ -16,5 +18,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".SoumiliAccessibilityService"
+            android:label="Soumili AI App Control"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/soumili_accessibility_config" />
+        </service>
     </application>
 </manifest>

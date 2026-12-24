@@ -537,7 +537,13 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 String message = e.getMessage() == null ? "" : e.getMessage();
                 runOnUiThread(() -> {
-                    if (!isFinishing()) speak("সৌমিলি থেকে উত্তর পাওয়া যায়নি। " + message);
+                    if (!isFinishing()) {
+                        status.setText("AI সংযোগে সমস্যা: " + message);
+                        String shortMessage = "দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। AI সেটিংস পরীক্ষা করো।";
+                        if (ttsReady && tts != null) {
+                            tts.speak(shortMessage, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
+                        }
+                    }
                 });
             }
         });

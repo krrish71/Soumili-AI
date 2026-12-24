@@ -416,6 +416,12 @@ public class MainActivity extends Activity {
             confirmDial(raw);
             return;
         }
+        // Open YouTube directly for a clear app-launch command; do not send it to the AI for a verbose explanation.
+        if (containsAny(n, "ইউটিউব", "youtube") &&
+            containsAny(n, "খোলো", "চালু কর", "ওপেন", "open", "দেখাও")) {
+            openYouTube();
+            return;
+        }
         // Match WhatsApp names even when Bengali speech recognition inserts spaces
         // or uses alternate spellings (হোয়াটসঅ্যাপ / হোয়াটস এপ / WhatsApp).
         String compactCommand = n.replaceAll("\\s+", "").replace("য়", "য়");
@@ -715,6 +721,22 @@ public class MainActivity extends Activity {
             status.setText(appName + " খোলা হচ্ছে।");
         } catch (Exception e) {
             speak(appName + " খোলা যায়নি।");
+        }
+    }
+
+    private void openYouTube() {
+        try {
+            Intent appIntent = getPackageManager().getLaunchIntentForPackage("com.google.android.youtube");
+            if (appIntent != null) {
+                startActivity(appIntent);
+                status.setText("YouTube খোলা হচ্ছে।");
+                return;
+            }
+            Intent webIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
+            startActivity(webIntent);
+            status.setText("YouTube খোলা হচ্ছে।");
+        } catch (Exception e) {
+            speak("YouTube খোলা যায়নি।");
         }
     }
 

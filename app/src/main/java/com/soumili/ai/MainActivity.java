@@ -176,6 +176,13 @@ public class MainActivity extends Activity {
             return;
         }
 
+        if (containsAny(n, "স্ক্রিনে", "বোতাম চাপো", "ক্লিক করো", "click")) {
+            String label = extractClickLabel(raw);
+            if (!label.isEmpty()) {
+                confirmVisibleClick(label);
+                return;
+            }
+        }
         if (containsAny(n, "অ্যাপ নিয়ন্ত্রণ", "accessibility", "অনুমতি সেটিং")) {
             openAccessibilitySettings();
             return;
@@ -251,6 +258,39 @@ public class MainActivity extends Activity {
         String message = command.substring(start).trim();
         message = message.replaceFirst("^[\\s:：,，]+", "");
         return message;
+    }
+
+    private String extractClickLabel(String command) {
+        String value = command.trim();
+        int start = value.indexOf("স্ক্রিনে");
+        if (start >= 0) value = value.substring(start + "স্ক্রিনে".length()).trim();
+        String[] endings = {"বোতাম চাপো", "চাপো", "ক্লিক করো", "ক্লিক", "click"};
+        String lower = value.toLowerCase(Locale.ROOT);
+        for (String ending : endings) {
+            int at = lower.lastIndexOf(ending);
+            if (at >= 0) value = value.substring(0, at).trim();
+        }
+        return value.replaceAll("^[\\s:：,，]+|[\\s:：,，]+$", "");
+    }
+
+    private void confirmVisibleClick(String label) {
+        if (label.length() > 80) {
+            speak("বোতামের নামটি অনেক বড়।");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("স্ক্রিনের বোতাম চাপব?")
+            .setMessage("শুধু অনুমোদিত অ্যাপের দৃশ্যমান স্ক্রিনে এই সঠিক লেখার বোতামটি খোঁজা হবে:\\n" +
+                label + "\\n\\nআর্থিক অ্যাপ ও অন্য অ্যাপে এই নিয়ন্ত্রণ কাজ করবে না।")
+            .setNegativeButton("বাতিল", (d, w) -> speak("বাতিল করা হয়েছে।"))
+            .setPositiveButton("চাপুন", (d, w) -> {
+                Intent action = new Intent(SoumiliAccessibilityService.ACTION_CLICK_VISIBLE_TEXT);
+                action.setPackage(getPackageName());
+                action.putExtra(SoumiliAccessibilityService.EXTRA_LABEL, label);
+                sendBroadcast(action);
+                speak("অনুমোদিত অ্যাপে বোতামটি খোঁজার চেষ্টা করছি।");
+            })
+            .show();
     }
 
     private void confirmOpenApp(String packageName, String appName) {

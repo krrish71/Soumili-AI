@@ -2,36 +2,43 @@ package com.soumili.ai;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.provider.Settings;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.ContactsContract;
+import android.provider.Settings;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
-import android.speech.RecognitionListener;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.graphics.Typeface;
-import android.graphics.Color;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 1001;
+    private static final int REQ_CONTACT = 1002;
     private TextView status;
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private boolean ttsReady = false;
+    private boolean listening = false;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         buildScreen();
         initTts();
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
     }
 
     private void buildScreen() {
@@ -40,118 +47,339 @@ public class MainActivity extends Activity {
         root.setGravity(Gravity.CENTER);
         root.setPadding(28, 36, 28, 36);
         root.setBackgroundColor(Color.rgb(248, 247, 252));
+
         TextView title = new TextView(this);
-        title.setText("Soumili AI");
+        title.setText("সৌমিলি AI");
         title.setTextSize(30);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setTextColor(Color.rgb(55, 45, 85));
         title.setGravity(Gravity.CENTER);
+
         status = new TextView(this);
         status.setText("আমি প্রস্তুত। কথা বলার জন্য নিচের বোতাম চাপুন।");
         status.setTextSize(17);
         status.setTextColor(Color.DKGRAY);
         status.setGravity(Gravity.CENTER);
         status.setPadding(8, 28, 8, 28);
+
         Button listen = new Button(this);
         listen.setText("কথা বলুন");
         listen.setOnClickListener(v -> startListening());
+
+        Button contacts = new Button(this);
+        contacts.setText("কন্টাক্ট নির্বাচন করুন");
+        contacts.setOnClickListener(v -> pickContact());
+
+        Button accessibility = new Button(this);
+        accessibility.setText("অ্যাপ নিয়ন্ত্রণ সেটিংস");
+        accessibility.setOnClickListener(v -> openAccessibilitySettings());
+
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
         root.addView(listen, new LinearLayout.LayoutParams(-1, -2));
-        Button accessibility = new Button(this);
-        accessibility.setText("অ্যাপ নিয়ন্ত্রণের অনুমতি দিন");
-        accessibility.setOnClickListener(v -> openAccessibilitySettings());
+        root.addView(contacts, new LinearLayout.LayoutParams(-1, -2));
         root.addView(accessibility, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
     }
 
     private void initTts() {
         tts = new TextToSpeech(this, result -> {
-            if (result == TextToSpeech.SUCCESS) {
+            if (result == TextToSpeech.SUCCESS && tts != null) {
                 int language = tts.setLanguage(new Locale("bn", "BD"));
-                if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED)
+                if (language == TextToSpeech.LANG_MISSING_DATA ||
+                    language == TextToSpeech.LANG_NOT_SUPPORTED) {
                     language = tts.setLanguage(new Locale("bn", "IN"));
-                ttsReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
+                }
+                ttsReady = language != TextToSpeech.LANG_MISSING_DATA &&
+                    language != TextToSpeech.LANG_NOT_SUPPORTED;
+                tts.setSpeechRate(0.92f);
+                tts.setPitch(1.02f);
             }
         });
     }
 
     private void startListening() {
+        if (listening) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             return;
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.setText("এই ফোনে Speech Recognition service পাওয়া যায়নি।");
+            speak("এই ফোনে Speech Recognition পাওয়া যাচ্ছে না।");
             return;
         }
-        if (recognizer != null) recognizer.destroy();
+        stopRecognizer();
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
-            @Override public void onReadyForSpeech(Bundle p) { status.setText("আমি শুনছি…"); }
-            @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float rms) {}
-            @Override public void onBufferReceived(byte[] b) {}
-            @Override public void onEndOfSpeech() { status.setText("কথা বুঝছি…"); }
-            @Override public void onError(int e) { status.setText("শোনা যায়নি। আবার চেষ্টা করুন।"); }
-            @Override public void onResults(Bundle b) {
-                ArrayList<String> m = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (m != null && !m.isEmpty()) handleCommand(m.get(0));
-                else status.setText("কথাটি বুঝতে পারিনি।");
+            @Override public void onReadyForSpeech(Bundle params) {
+                listening = true;
+                status.setText("আমি শুনছি…");
             }
-            @Override public void onPartialResults(Bundle b) {}
-            @Override public void onEvent(int e, Bundle b) {}
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onRmsChanged(float rmsdB) { }
+            @Override public void onBufferReceived(byte[] buffer) { }
+            @Override public void onEndOfSpeech() {
+                listening = false;
+                status.setText("কথা বুঝছি…");
+            }
+            @Override public void onError(int error) {
+                listening = false;
+                status.setText("শোনা যায়নি। আবার কথা বলুন।");
+                stopRecognizer();
+            }
+            @Override public void onResults(Bundle results) {
+                listening = false;
+                ArrayList<String> matches =
+                    results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                stopRecognizer();
+                if (matches != null && !matches.isEmpty()) handleCommand(matches.get(0));
+                else speak("কথাটি বুঝতে পারিনি।");
+            }
+            @Override public void onPartialResults(Bundle partialResults) { }
+            @Override public void onEvent(int eventType, Bundle params) { }
         });
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
-        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
-        recognizer.startListening(i);
+
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+        try {
+            recognizer.startListening(intent);
+        } catch (Exception e) {
+            listening = false;
+            stopRecognizer();
+            speak("ভয়েস ইনপুট চালু করা যায়নি।");
+        }
+    }
+
+    private void stopRecognizer() {
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) { }
+            try { recognizer.destroy(); } catch (Exception ignored) { }
+            recognizer = null;
+        }
+        listening = false;
     }
 
     private void handleCommand(String command) {
-        status.setText("তুমি বলেছ: " + command);
-        String n = command.toLowerCase(Locale.ROOT);
-        if (n.contains("অ্যাপ নিয়ন্ত্রণ") || n.contains("accessibility")) { openAccessibilitySettings(); return; }
-        if (n.contains("ফোন") || n.contains("ডায়ালার") || n.contains("dialer")) { openSystemApp("android.intent.action.DIAL", "Phone"); return; }
-        if (n.contains("কন্টাক্ট") || n.contains("contact")) { openSystemApp("android.intent.action.VIEW", "Contacts"); return; }
-        if (n.contains("ফেসবুক") || n.contains("facebook")) { launch("com.facebook.katana", "Facebook"); return; }
-        if (n.contains("হোয়াটসঅ্যাপ") || n.contains("হোয়াটসঅ্যাপ") || n.contains("whatsapp")) { launch("com.whatsapp", "WhatsApp"); return; }
-        if (n.contains("মেসেঞ্জার") || n.contains("messenger")) { launch("com.facebook.orca", "Messenger"); return; }
-        speak("তোমার নির্দেশটি পেয়েছি। এই কাজটি পরবর্তী ধাপে যুক্ত করা হবে।");
+        String raw = command == null ? "" : command.trim();
+        String n = raw.toLowerCase(Locale.ROOT);
+        status.setText("তুমি বলেছ: " + raw);
+
+        // Financial and credential-related actions are intentionally unsupported.
+        if (containsAny(n, "বিকাশ", "বিকাশে", "নগদ", "রকেট", "ব্যাংক", "bank",
+                "bkash", "bKash", "nagad", "rocket", "otp", "পিন", "পাসওয়ার্ড")) {
+            speak("নিরাপত্তার জন্য আর্থিক অ্যাপ, লেনদেন, OTP, PIN বা পাসওয়ার্ডে আমি কাজ করি না।");
+            return;
+        }
+
+        if (containsAny(n, "অ্যাপ নিয়ন্ত্রণ", "accessibility", "অনুমতি সেটিং")) {
+            openAccessibilitySettings();
+            return;
+        }
+        if (containsAny(n, "কন্টাক্ট", "contact", "নম্বর খুঁজে", "নাম্বার খুঁজে")) {
+            pickContact();
+            return;
+        }
+        if (containsAny(n, "কল কর", "ফোন কর", "ডায়াল", "ডায়াল", "call ")) {
+            confirmDial(raw);
+            return;
+        }
+        if (containsAny(n, "হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ", "whatsapp") &&
+            containsAny(n, "পাঠাও", "মেসেজ", "লিখে দাও", "send")) {
+            String message = extractMessage(raw);
+            if (message.isEmpty()) {
+                confirmOpenApp("com.whatsapp", "WhatsApp");
+            } else {
+                confirmShare("com.whatsapp", "WhatsApp", message,
+                    "WhatsApp-এ এই বার্তাটি শেয়ার করার পরবর্তী ধাপে যাব?");
+            }
+            return;
+        }
+        if (containsAny(n, "ফেসবুক", "facebook") &&
+            containsAny(n, "পোস্ট", "লিখে দাও", "publish")) {
+            String message = extractMessage(raw);
+            if (message.isEmpty()) {
+                confirmOpenApp("com.facebook.katana", "Facebook");
+            } else {
+                confirmShare("com.facebook.katana", "Facebook", message,
+                    "Facebook-এ পোস্ট তৈরির জন্য এই লেখাটি শেয়ার করব?");
+            }
+            return;
+        }
+        if (containsAny(n, "মেসেঞ্জার", "messenger")) {
+            confirmOpenApp("com.facebook.orca", "Messenger");
+            return;
+        }
+        if (containsAny(n, "হোয়াটসঅ্যাপ", "হোয়াটসঅ্যাপ", "whatsapp")) {
+            confirmOpenApp("com.whatsapp", "WhatsApp");
+            return;
+        }
+        if (containsAny(n, "ফেসবুক", "facebook")) {
+            confirmOpenApp("com.facebook.katana", "Facebook");
+            return;
+        }
+        if (containsAny(n, "ফোন", "ডায়ালার", "ডায়ালার", "dialer")) {
+            openDialer("");
+            return;
+        }
+        speak("নির্দেশটি বুঝেছি, তবে এই কাজটি এখনো যুক্ত হয়নি।");
+    }
+
+    private boolean containsAny(String value, String... words) {
+        for (String word : words) if (value.contains(word.toLowerCase(Locale.ROOT))) return true;
+        return false;
+    }
+
+    private String extractMessage(String command) {
+        String[] markers = {"বলো", "লিখো", "লিখে দাও", "পাঠাও", "মেসেজ", "পোস্ট", "send"};
+        String lower = command.toLowerCase(Locale.ROOT);
+        int start = -1;
+        int markerLength = 0;
+        for (String marker : markers) {
+            int at = lower.lastIndexOf(marker);
+            if (at >= 0 && at + marker.length() < command.length() &&
+                at + marker.length() > start) {
+                start = at + marker.length();
+                markerLength = marker.length();
+            }
+        }
+        if (start < 0 || start >= command.length()) return "";
+        String message = command.substring(start).trim();
+        message = message.replaceFirst("^[\\s:：,，]+", "");
+        return message;
+    }
+
+    private void confirmOpenApp(String packageName, String appName) {
+        new AlertDialog.Builder(this)
+            .setTitle(appName + " খুলব?")
+            .setMessage(appName + " অ্যাপটি খুলতে সম্মতি দাও।")
+            .setNegativeButton("বাতিল", (d, w) -> speak("ঠিক আছে, বাতিল করা হলো।"))
+            .setPositiveButton("খুলুন", (d, w) -> launch(packageName, appName))
+            .show();
+    }
+
+    private void confirmShare(String packageName, String appName, String message, String prompt) {
+        new AlertDialog.Builder(this)
+            .setTitle("বার্তা যাচাই")
+            .setMessage(prompt + "\n\n" + message +
+                "\n\nআমি নিজে থেকে পাঠাব না। পরের অ্যাপে তুমি প্রাপক ও Send বোতাম নিশ্চিত করবে।")
+            .setNegativeButton("বাতিল", (d, w) -> speak("বার্তা শেয়ার বাতিল করা হয়েছে।"))
+            .setPositiveButton("এগিয়ে যাও", (d, w) -> {
+                try {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("text/plain");
+                    share.putExtra(Intent.EXTRA_TEXT, message);
+                    share.setPackage(packageName);
+                    startActivity(share);
+                } catch (ActivityNotFoundException e) {
+                    speak(appName + " অ্যাপে শেয়ার করা যাচ্ছে না।");
+                } catch (Exception e) {
+                    speak("শেয়ার স্ক্রিন খোলা যায়নি।");
+                }
+            })
+            .show();
+    }
+
+    private void confirmDial(String command) {
+        Matcher matcher = Pattern.compile("[+]?[- 0-9]{6,}").matcher(command);
+        String number = matcher.find() ? matcher.group().trim() : "";
+        if (number.isEmpty()) {
+            openDialer("");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("কল করার আগে নিশ্চিত করুন")
+            .setMessage("এই নম্বরটি ডায়ালারে খুলব?\n" + number +
+                "\n\nকলটি তুমি নিজে ডায়ালার থেকে শুরু করবে।")
+            .setNegativeButton("বাতিল", (d, w) -> speak("কল বাতিল করা হয়েছে।"))
+            .setPositiveButton("ডায়ালার খুলুন", (d, w) -> openDialer(number))
+            .show();
+    }
+
+    private void openDialer(String number) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_DIAL);
+            if (!number.isEmpty()) intent.setData(Uri.parse("tel:" + Uri.encode(number)));
+            startActivity(intent);
+        } catch (Exception e) {
+            speak("ফোনের ডায়ালার খোলা যায়নি।");
+        }
+    }
+
+    private void pickContact() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_PICK,
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+            startActivityForResult(intent, REQ_CONTACT);
+        } catch (Exception e) {
+            speak("কন্টাক্ট তালিকা খোলা যায়নি।");
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_CONTACT || resultCode != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                String number = cursor.getString(1);
+                speak((name == null ? "নির্বাচিত কন্টাক্ট" : name) +
+                    "। নম্বর " + (number == null ? "পাওয়া যায়নি" : number));
+            }
+        } catch (Exception e) {
+            speak("নির্বাচিত কন্টাক্ট পড়া যায়নি।");
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+    }
+
+    private void launch(String packageName, String appName) {
+        try {
+            Intent intent = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (intent == null) {
+                speak(appName + " ফোনে ইনস্টল করা নেই।");
+                return;
+            }
+            startActivity(intent);
+            status.setText(appName + " খোলা হচ্ছে।");
+        } catch (Exception e) {
+            speak(appName + " খোলা যায়নি।");
+        }
     }
 
     private void openAccessibilitySettings() {
-        try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-        catch (Exception e) { speak("Accessibility Settings খোলা যায়নি।"); }
-    }
-
-    private void openSystemApp(String action, String name) {
         try {
-            Intent i = new Intent(action);
-            if ("android.intent.action.VIEW".equals(action)) i.setType("vnd.android.cursor.dir/contact");
-            startActivity(i);
-        } catch (Exception e) { speak(name + " খোলা যায়নি।"); }
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (Exception e) {
+            speak("Accessibility Settings খোলা যায়নি।");
+        }
     }
 
-    private void launch(String pkg, String name) {
-        try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i == null) { speak(name + " অ্যাপটি ফোনে ইনস্টল করা নেই।"); return; }
-            startActivity(i);
-            status.setText(name + " খোলা হচ্ছে।");
-        } catch (Exception e) { status.setText(name + " খোলা যায়নি।"); }
-    }
-
-    private void speak(String s) {
-        status.setText(s);
-        if (ttsReady && tts != null) tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
+    private void speak(String message) {
+        status.setText(message);
+        if (ttsReady && tts != null) {
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
+        }
     }
 
     @Override protected void onDestroy() {
-        if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); recognizer = null; }
-        if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
+        stopRecognizer();
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+            tts = null;
+        }
         super.onDestroy();
     }
 }

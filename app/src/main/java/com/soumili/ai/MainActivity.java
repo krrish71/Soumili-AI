@@ -408,6 +408,9 @@ public class MainActivity extends Activity {
             openAccessibilitySettings();
             return;
         }
+        String compactCommand = n.replaceAll("\\s+", "").replace("য়", "য়");
+        boolean mentionsWhatsApp = containsAny(compactCommand,
+            "হোয়াটসঅ্যাপ", "হোয়াটসএপ", "হোয়াটসাপ", "whatsapp");
         // Close the current supported app without a confirmation dialog.
         if (containsAny(n, "বন্ধ কর", "বন্ধ করো", "close app", "close this app", "বের হও", "বেরিয়ে যাও")) {
             closeCurrentSupportedApp();
@@ -448,11 +451,7 @@ public class MainActivity extends Activity {
             openDialer("");
             return;
         }
-        // Match WhatsApp names even when Bengali speech recognition inserts spaces
-        // or uses alternate spellings (হোয়াটসঅ্যাপ / হোয়াটস এপ / WhatsApp).
-        String compactCommand = n.replaceAll("\\s+", "").replace("য়", "য়");
-        boolean mentionsWhatsApp = containsAny(compactCommand,
-            "হোয়াটসঅ্যাপ", "হোয়াটসএপ", "হোয়াটসাপ", "whatsapp");
+        // Handle explicit WhatsApp message requests below after app-launch commands.
         if (mentionsWhatsApp &&
             containsAny(n, "পাঠাও", "মেসেজ", "লিখে দাও", "send")) {
             String message = extractMessage(raw);

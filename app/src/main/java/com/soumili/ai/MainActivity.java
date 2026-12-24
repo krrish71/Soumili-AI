@@ -45,7 +45,6 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private boolean listening = false;
-    private SharedPreferences preferences;
     private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
     private GeminiAssistant gemini;
     private AudioManager audioManager;
@@ -55,7 +54,6 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        preferences = getSharedPreferences("soumili_private", MODE_PRIVATE);
         gemini = new GeminiAssistant();
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         buildScreen();
@@ -232,14 +230,8 @@ public class MainActivity extends Activity {
         aiCard.setBackground(shape(Color.rgb(27, 38, 66), 20));
         aiCard.addView(label("✧", 22, Color.rgb(174, 151, 255), true));
         aiCard.addView(label("Gemini AI", 14, Color.WHITE, true));
-        aiCard.addView(label("AI সংযোগ সেটআপ", 11, Color.rgb(166, 180, 207), false));
-        aiCard.setClickable(true);
-        aiCard.setFocusable(true);
-        aiCard.setOnClickListener(v -> showGeminiKeyDialog());
-        // Route taps on selectable child labels to the same setup dialog.
-        for (int i = 0; i < aiCard.getChildCount(); i++) {
-            aiCard.getChildAt(i).setOnClickListener(v -> showGeminiKeyDialog());
-        }
+        aiCard.addView(label("স্বয়ংক্রিয় AI সংযোগ", 11, Color.rgb(166, 180, 207), false));
+        aiCard.setClickable(false);
         row1.addView(contactsCard, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(0, -2, 1);
         aiParams.leftMargin = dp(12);
@@ -510,58 +502,18 @@ public class MainActivity extends Activity {
         answerWithGemini(raw);
     }
 
-    private void showGeminiKeyDialog() {
-        EditText keyInput = new EditText(this);
-        keyInput.setSingleLine(true);
-        keyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        keyInput.setHint("Google AI Studio API Key");
-        String saved = preferences.getString("gemini_api_key", "");
-        if (!saved.isEmpty()) keyInput.setText(saved);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(24, 8, 24, 0);
-        TextView note = new TextView(this);
-        note.setText("API key শুধু এই ফোনের অ্যাপের private storage-এ থাকবে; GitHub-এ যাবে না। কাউকে key পাঠাবে না।");
-        note.setTextIsSelectable(true);
-        layout.addView(note);
-        layout.addView(keyInput);
-        new AlertDialog.Builder(this)
-            .setTitle("Gemini AI সংযোগ")
-            .setView(layout)
-            .setNegativeButton("বাতিল", null)
-            .setNeutralButton("Key মুছুন", (d, w) -> {
-                preferences.edit().remove("gemini_api_key").apply();
-                speak("Gemini API key মুছে ফেলা হয়েছে।");
-            })
-            .setPositiveButton("সংরক্ষণ", (d, w) -> {
-                String key = keyInput.getText().toString().trim();
-                if (key.isEmpty()) {
-                    preferences.edit().remove("gemini_api_key").apply();
-                    speak("API key সরানো হয়েছে।");
-                } else {
-                    preferences.edit().putString("gemini_api_key", key).apply();
-                    speak("Gemini AI সংযোগের key সংরক্ষণ করা হয়েছে।");
-                }
-            }).show();
-    }
-
     private void answerWithGemini(String question) {
-        String apiKey = preferences.getString("gemini_api_key", "");
-        if (apiKey.isEmpty()) {
-            speak("সাধারণ প্রশ্নের উত্তর দিতে Gemini AI সংযোগ প্রয়োজন। Gemini AI সেটআপ বোতামে গিয়ে API key যোগ করো।");
-            return;
-        }
         status.setText("সৌমিলি ভাবছে…");
         aiExecutor.execute(() -> {
             try {
-                String answer = gemini.ask(apiKey, question);
+                String answer = gemini.ask(question);
                 runOnUiThread(() -> {
                     if (!isFinishing()) speak(answer);
                 });
             } catch (Exception e) {
                 String message = e.getMessage() == null ? "" : e.getMessage();
                 runOnUiThread(() -> {
-                    if (!isFinishing()) speak("Gemini থেকে উত্তর পাওয়া যায়নি। " + message);
+                    if (!isFinishing()) speak("সৌমিলি থেকে উত্তর পাওয়া যায়নি। " + message);
                 });
             }
         });

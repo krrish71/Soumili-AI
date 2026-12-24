@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
         root.addView(listen, new LinearLayout.LayoutParams(-1, -2));
         root.addView(contacts, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(aiSettings, new LinearLayout.LayoutParams(-1, -2));
         root.addView(accessibility, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
     }

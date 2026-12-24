@@ -195,12 +195,12 @@ public class MainActivity extends Activity {
         status.setPadding(dp(8), dp(8), dp(8), dp(12));
         hero.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView listen = label("🎙   কথা বলুন", 16, Color.rgb(9, 24, 48), true);
+        TextView listen = label("🎙   সব অ্যাপের মধ্যেও শুনবে", 16, Color.rgb(9, 24, 48), true);
         listen.setGravity(Gravity.CENTER);
         listen.setPadding(dp(24), dp(15), dp(24), dp(15));
         listen.setBackground(gradient(Color.rgb(71, 231, 220), Color.rgb(106, 174, 255), 18,
             GradientDrawable.Orientation.LEFT_RIGHT));
-        listen.setOnClickListener(v -> startListening());
+        listen.setOnClickListener(v -> startVoiceService());
         hero.addView(listen, new LinearLayout.LayoutParams(-1, -2));
 
         TextView stopSpeech = label("কথা থামান", 12, Color.rgb(206, 218, 239), true);
@@ -287,6 +287,20 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) { }
         previousSystemVolume = -1;
+    }
+
+    private void startVoiceService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+            return;
+        }
+        try {
+            Intent service = new Intent(this, SoumiliVoiceService.class);
+            service.setAction(SoumiliVoiceService.ACTION_START);
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
+            status.setText("সৌমিলি এখন অন্য অ্যাপেও শুনবে। নোটিফিকেশন থেকে বন্ধ করা যাবে।");
+        } catch (Exception e) { speak("ভয়েস সার্ভিস চালু করা যায়নি। আবার চেষ্টা করো।"); }
     }
 
     private void startListening() {

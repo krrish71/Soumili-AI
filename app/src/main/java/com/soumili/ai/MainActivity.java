@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
     private boolean ttsReady = false;
     private boolean listening = false;
     private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
-    private GeminiAssistant gemini;
+    private AiAssistant ai;
     private AudioManager audioManager;
     private final Handler soundHandler = new Handler(Looper.getMainLooper());
     private int previousSystemVolume = -1;
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        gemini = new GeminiAssistant();
+        ai = new AiAssistant(this);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         buildScreen();
         initTts();
@@ -165,6 +165,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
         introParams.topMargin = dp(5);
         root.addView(intro, introParams);
+
+        TextView aiSettings = label("⚙   AI সেটিংস  •  Gemini / ChatGPT", 14, Color.rgb(91, 220, 255), true);
+        aiSettings.setGravity(Gravity.CENTER);
+        aiSettings.setPadding(dp(14), dp(13), dp(14), dp(13));
+        aiSettings.setBackground(shape(Color.rgb(27, 38, 66), 16));
+        LinearLayout.LayoutParams aiSettingsParams = new LinearLayout.LayoutParams(-1, -2);
+        aiSettingsParams.topMargin = dp(16);
+        root.addView(aiSettings, aiSettingsParams);
+        aiSettings.setOnClickListener(v -> showAiSettings());
 
         LinearLayout hero = vertical();
         hero.setGravity(Gravity.CENTER);
@@ -493,11 +502,86 @@ public class MainActivity extends Activity {
         answerWithGemini(raw);
     }
 
+
+    private void showAiSettings() {
+        String[] options = {"সক্রিয় AI নির্বাচন", "Gemini API Key যুক্ত / পরিবর্তন",
+            "ChatGPT (OpenAI) API Key যুক্ত / পরিবর্তন", "Gemini Key মুছে ফেলুন",
+            "ChatGPT Key মুছে ফেলুন"};
+        new AlertDialog.Builder(this).setTitle("সৌমিলি AI সেটিংস")
+            .setItems(options, (dialog, which) -> {
+                if (which == 0) chooseAiProvider();
+                else if (which == 1) enterApiKey("gemini");
+                else if (which == 2) enterApiKey("openai");
+                else if (which == 3) confirmDeleteApiKey("gemini");
+                else if (which == 4) confirmDeleteApiKey("openai");
+            }).setNegativeButton("বন্ধ", null).show();
+    }
+
+    private void chooseAiProvider() {
+        String[] names = {"Gemini", "ChatGPT (OpenAI)"};
+        String current = ai.getKeyStore().getActiveProvider();
+        int selected = "openai".equals(current) ? 1 : 0;
+        new AlertDialog.Builder(this).setTitle("কোন AI ব্যবহার করবে?")
+            .setSingleChoiceItems(names, selected, (dialog, which) -> {
+                String provider = which == 1 ? "openai" : "gemini";
+                ai.getKeyStore().setActiveProvider(provider);
+                dialog.dismiss();
+                try {
+                    if (ai.getKeyStore().getKey(provider).isEmpty()) {
+                        speak(names[which] + " API Key যুক্ত করুন।");
+                        enterApiKey(provider);
+                    } else speak(names[which] + " এখন সক্রিয়।");
+                } catch (Exception e) {
+                    speak("সংরক্ষিত Key পড়া যায়নি। আবার Key যুক্ত করুন।");
+                    enterApiKey(provider);
+                }
+            }).setNegativeButton("বাতিল", null).show();
+    }
+
+    private void enterApiKey(String provider) {
+        final EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setHint("API Key এখানে পেস্ট করুন");
+        field.setPadding(dp(14), dp(12), dp(14), dp(12));
+        String title = "openai".equals(provider) ? "ChatGPT / OpenAI API Key" : "Gemini API Key";
+        LinearLayout box = vertical();
+        box.setPadding(dp(20), dp(8), dp(20), dp(4));
+        box.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        TextView note = label("Key এই ফোনে Android Keystore দিয়ে এনক্রিপ্ট করে রাখা হবে। কাউকে Key পাঠাবেন না।", 12,
+            Color.rgb(166, 180, 207), false);
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+        noteParams.topMargin = dp(10);
+        box.addView(note, noteParams);
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("নিরাপদে সংরক্ষণ", (dialog, which) -> {
+                try {
+                    ai.getKeyStore().saveKey(provider, field.getText().toString());
+                    ai.getKeyStore().setActiveProvider(provider);
+                    speak(("openai".equals(provider) ? "ChatGPT" : "Gemini") + " Key এই ফোনে সংরক্ষিত হয়েছে।");
+                } catch (Exception e) {
+                    speak("Key সংরক্ষণ করা যায়নি: " + e.getMessage());
+                }
+            }).show();
+    }
+
+    private void confirmDeleteApiKey(String provider) {
+        String name = "openai".equals(provider) ? "ChatGPT" : "Gemini";
+        new AlertDialog.Builder(this).setTitle(name + " Key মুছবেন?")
+            .setMessage("এই ফোন থেকে সংরক্ষিত " + name + " API Key মুছে ফেলা হবে।")
+            .setNegativeButton("বাতিল", null)
+            .setPositiveButton("মুছুন", (dialog, which) -> {
+                ai.getKeyStore().deleteKey(provider);
+                speak(name + " Key মুছে ফেলা হয়েছে।");
+            }).show();
+    }
+
     private void answerWithGemini(String question) {
         status.setText("সৌমিলি ভাবছে…");
         aiExecutor.execute(() -> {
             try {
-                String answer = gemini.ask(question);
+                String answer = ai.ask(question);
                 runOnUiThread(() -> {
                     if (!isFinishing()) speak(answer);
                 });

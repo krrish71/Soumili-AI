@@ -76,6 +76,10 @@ public class MainActivity extends Activity {
         listen.setText("কথা বলুন");
         listen.setOnClickListener(v -> startListening());
 
+        Button stopSpeech = new Button(this);
+        stopSpeech.setText("কথা থামান");
+        stopSpeech.setOnClickListener(v -> stopSpeaking());
+
         Button contacts = new Button(this);
         contacts.setText("কন্টাক্ট নির্বাচন করুন");
         contacts.setOnClickListener(v -> pickContact());
@@ -91,6 +95,7 @@ public class MainActivity extends Activity {
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
         root.addView(listen, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(stopSpeech, new LinearLayout.LayoutParams(-1, -2));
         root.addView(contacts, new LinearLayout.LayoutParams(-1, -2));
         root.addView(aiSettings, new LinearLayout.LayoutParams(-1, -2));
         root.addView(accessibility, new LinearLayout.LayoutParams(-1, -2));
@@ -496,6 +501,11 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             speak("Accessibility Settings খোলা যায়নি।");
         }
+    }
+
+    private void stopSpeaking() {
+        if (tts != null) tts.stop();
+        status.setText("কথা বলা থামানো হয়েছে।");
     }
 
     private void speak(String message) {

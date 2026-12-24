@@ -80,7 +80,11 @@ public class MainActivity extends Activity {
         contacts.setText("কন্টাক্ট নির্বাচন করুন");
         contacts.setOnClickListener(v -> pickContact());
 
-        Button aiSettings = new Button(this);\n        aiSettings.setText("Gemini AI সেটআপ");\n        aiSettings.setOnClickListener(v -> showGeminiKeyDialog());\n\n        Button accessibility = new Button(this);
+        Button aiSettings = new Button(this);
+        aiSettings.setText("Gemini AI সেটআপ");
+        aiSettings.setOnClickListener(v -> showGeminiKeyDialog());
+
+        Button accessibility = new Button(this);
         accessibility.setText("অ্যাপ নিয়ন্ত্রণ সেটিংস");
         accessibility.setOnClickListener(v -> openAccessibilitySettings());
 

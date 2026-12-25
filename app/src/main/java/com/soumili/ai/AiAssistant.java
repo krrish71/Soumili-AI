@@ -11,6 +11,20 @@ public final class AiAssistant {
 
     public AiAssistant(Context context) {
         this.context = context.getApplicationContext();
+        clearLegacyCloudKeys(this.context);
+    }
+
+    private void clearLegacyCloudKeys(Context context) {
+        // Remove credentials left by older Gemini/OpenAI builds from this device.
+        context.getSharedPreferences("soumi_secure_keys", Context.MODE_PRIVATE)
+            .edit().clear().apply();
+        try {
+            java.security.KeyStore store = java.security.KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            if (store.containsAlias("SoumiliApiKeyEncryptionKey")) {
+                store.deleteEntry("SoumiliApiKeyEncryptionKey");
+            }
+        } catch (Exception ignored) { }
     }
 
     public String ask(String question) throws Exception {

@@ -19,6 +19,7 @@ public final class SoumiliVoiceService extends Service {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private SpeechRecognizer speechRecognizer; private Intent recognitionIntent; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
     private boolean running=false, speaking=false, busy=false, ttsReady=false, activated=false, stopping=false;
+    private String pendingSpeech=null;
 
     @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
     @Override public int onStartCommand(Intent in,int flags,int id){
@@ -31,6 +32,7 @@ public final class SoumiliVoiceService extends Service {
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
             if(pm!=null){lock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SoumiliAI:Voice");lock.acquire();}
             listen();
+            if(ttsReady)say("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
         }catch(Exception e){stopSelf();}
         return START_NOT_STICKY;
     }
@@ -89,6 +91,14 @@ public final class SoumiliVoiceService extends Service {
             // Fast speech output with a slightly higher pitch.
             tts.setSpeechRate(1.12f);
             tts.setPitch(1.10f);
+            if(running){
+                if(pendingSpeech!=null){
+                    String queued=pendingSpeech;pendingSpeech=null;
+                    speak(queued);
+                }else{
+                    speak("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
+                }
+            }
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 @Override public void onStart(String id){}
                 @Override public void onDone(String id){h.post(()->{speaking=false;if(running&&!busy&&!stopping)listen();});}
@@ -134,7 +144,9 @@ public final class SoumiliVoiceService extends Service {
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"bn-BD");
-                recognitionIntent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+                // Do not force offline recognition: many Android Bengali recognizers
+                // only provide Bengali speech recognition through their online service.
+                recognitionIntent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,false);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE,getPackageName());
@@ -181,17 +193,22 @@ public final class SoumiliVoiceService extends Service {
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}
     private void say(String text){
         if(!running)return;
-        speaking=true;
         if(speechRecognizer!=null){try{speechRecognizer.cancel();}catch(Exception ignored){}}
-        if(ttsReady&&tts!=null){
-            int result=tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_reply");
-            if(result==TextToSpeech.ERROR){
-                speaking=false;
-                if(running)h.postDelayed(()->listen(),500);
-            }
-        }else{
+        if(!ttsReady||tts==null){
+            pendingSpeech=text;
+            speaking=true;
+            return;
+        }
+        speaking=true;
+        int result=tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_reply");
+        if(result==TextToSpeech.ERROR){
             speaking=false;
-            if(running)h.postDelayed(()->listen(),700);
+            pendingSpeech=text;
+            h.postDelayed(()->{
+                if(running&&ttsReady&&tts!=null&&pendingSpeech!=null){
+                    String queued=pendingSpeech;pendingSpeech=null;say(queued);
+                }else if(running)listen();
+            },700);
         }
     }
     private void sayStop(String text){stopping=true;if(speechRecognizer!=null){try{speechRecognizer.cancel();}catch(Exception ignored){}}if(ttsReady&&tts!=null){speaking=true;tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_stop");h.postDelayed(()->stopVoice(),1800);}else stopVoice();}

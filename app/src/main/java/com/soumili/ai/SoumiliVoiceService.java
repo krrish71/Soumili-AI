@@ -202,6 +202,6 @@ public final class SoumiliVoiceService extends Service {
         if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}lock=null;
         stopForeground(true);stopSelf();
     }
-    @Override public void onDestroy(){running=false;h.removeCallbacksAndMessages(null);if(speechRecognizer!=null){try{speechRecognizer.cancel();speechRecognizer.destroy();}catch(Exception ignored){}speechRecognizer=null;}if(mediaPlayer!=null){try{mediaPlayer.stop();}catch(Exception ignored){}mediaPlayer.release();mediaPlayer=null;}if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}if(tts!=null){tts.stop();tts.shutdown();}worker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){running=false;h.removeCallbacksAndMessages(null);if(speechRecognizer!=null){try{speechRecognizer.cancel();speechRecognizer.destroy();}catch(Exception ignored){}speechRecognizer=null;}if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}if(tts!=null){tts.stop();tts.shutdown();}worker.shutdownNow();super.onDestroy();}
     @Override public IBinder onBind(Intent i){return null;}
 }

@@ -1,47 +1,62 @@
-# Mithi v2 Flash — Ahana voice integration for Soumili AI
+# Mithi v2 Flash — Ahana Android integration status
 
-Status: selected by the user on 2026-12-25. **Not yet integrated into the Android app and no APK has been built with Ahana.**
+Status: **research spike only**. Ahana is the user's selected voice. It is not yet integrated into the app, and no APK containing Ahana has been built or tested.
 
-## Selected voice
-- Repository: https://huggingface.co/Oomni/mithi-v2-flash
-- Language: Bengali (`bn`)
+## Selected upstream model
+- Model: https://huggingface.co/Oomni/mithi-v2-flash
 - Voice ID: `ahana`
-- Output: 24 kHz mono audio
-- Weights: approximately 199 MB, BF16 Safetensors
-- License: Apache-2.0; retain the upstream license and acknowledgements when redistributing.
+- Language code: `bn`
+- Output: 24 kHz mono
+- Original checkpoint: 99.1M parameters, approximately 199 MB, BF16 Safetensors
+- License: Apache-2.0 (retain upstream license and acknowledgements)
 
-## Verified upstream runtime
-The upstream model card documents Python 3.10+, PyTorch >= 2.4, Transformers >= 5, Safetensors, SentencePiece, NumPy, SoundFile, Misaki, espeak-ng/phonemizer and spaCy dependencies. The documented CPU command is:
+The upstream model card lists five female voices, including Ahana, and Bengali among 11 supported languages. It also warns that prosody is less expressive than natural human speech, rare names/loanwords can be mispronounced, and no human MOS evaluation is published.
 
-```bash
-python run.py --device cpu --threads 4 --lang bn --voice ahana --text "বাবা, তুমি কেমন আছো?" --out ahana.wav
-```
+## Important discovery: community ONNX export exists
+A community conversion is available at:
+https://huggingface.co/AXEUS6354/mithi-v2-flash-onnx
 
-The model card states CPU inference is supported, but its published speed measurement is on an AMD EPYC 9554 server CPU, not an Android handset. BF16 checkpoint weights are not a ready-to-use Android ONNX/TFLite package. The model repository provides a Python runtime; it does not document a native Android SDK or Android-ready ONNX export for v2 Flash.
+It is an FP32 ONNX conversion, approximately 392 MB, licensed Apache-2.0. The model card documents five graphs:
+- `indic_encoder.onnx`
+- `writer_read.onnx`
+- `writer_step.onnx`
+- `kokoro_text.onnx`
+- `kokoro_decode.onnx`
 
-## Current Soumili architecture
-Soumili is a Java Android app using Android's public TextToSpeech API. The current feature branch's optional NekoSpeak bridge is for the separately installed NekoSpeak Mithi Edge engine and currently selects `mithi:bn:charvi`. That v1 Edge bridge cannot be relabelled as Mithi v2 Ahana. Do not silently substitute Charvi or claim Ahana is active.
+**This is not a ready-to-call Android TTS model.** The ONNX model card explicitly says:
+- Every ONNX graph needs its sibling `.onnx.data` external weights file.
+- Text normalisation, espeak-ng grapheme-to-phoneme (G2P), and SentencePiece frontend are not included in the graphs.
+- The prosody writer is autoregressive: the host application must call `writer_step` once per phoneme token.
+- The host must apply the 13 prosody heads and align the Kokoro text encoder output using predicted durations before decoding.
+- Voice/language IDs and speaker conditioning must match the upstream config.
 
-## Implementation decision
-Do not change the current TTS selection to `mithi:bn:ahana` unless the installed engine actually exposes that exact voice and the selected model version is confirmed. The existence of an Android TTS engine package is not proof that it contains Mithi v2 Flash.
+Therefore merely adding ONNX Runtime and selecting an `ahana` string will not generate speech. The app needs the complete preprocessing/tokenization/orchestration/audio pipeline, plus model files and correct voice conditioning.
 
-A valid Android integration needs one of these verified routes:
-1. A maintained Android runtime/export for Mithi v2 Flash (including the text normalizer, Bengali phonemizer/tokenizer, all model components and voice conditioning), or
-2. A tested on-device Python/PyTorch Android runtime capable of running the complete upstream pipeline on the target Redmi Note 13 5G.
+## Existing Soumili Android app
+- Java Android app, namespace/application ID `com.soumili.ai`
+- minSdk 26, compileSdk 36, Android Gradle Plugin 9.3.1
+- Existing speech output uses Android `TextToSpeech`.
+- Existing optional NekoSpeak integration checks for package `com.nekospeak.tts` and voice ID `mithi:bn:charvi`. That is a separate Mithi Edge/v1 engine and must not be misrepresented as Mithi v2 Ahana.
+- Keep Android Bengali TTS as fallback until the Ahana pipeline is actually validated.
 
-Before enabling Ahana by default:
-- Verify that the entire inference pipeline runs offline after a one-time model/runtime download.
-- Test Bengali text, numbers, names, punctuation and mixed Bengali-English.
-- Measure cold start, synthesis latency, peak RAM, battery/thermal behavior and playback stability on the target phone.
-- Keep Android system Bengali TTS as fallback if the model fails or is unavailable.
-- Do not upload user speech/text to a server; no cloud inference or paid API is required by the intended design.
-- Keep voice generation separate from speech recognition and the AI answer provider.
+## Recommended implementation sequence
+1. Build a reproducible Linux/Colab CPU/GPU reference runner from the upstream model and confirm `--lang bn --voice ahana` audio output.
+2. Validate the community ONNX graphs against the upstream Python output using identical Bengali text, voice and seed.
+3. Implement and test the missing frontend and autoregressive orchestration on desktop first.
+4. Export or package all runtime assets in a form supported by ONNX Runtime Mobile for Android ARM64; verify all operators and external tensor data load.
+5. Add an Android TTS provider wrapper with background inference, cancellation, streaming/chunking, 24 kHz playback, model download/storage checks and system-TTS fallback.
+6. Test entirely offline on the target Redmi Note 13 5G: cold start, latency, peak RAM, heat, battery, pronunciation, repeated requests and service interaction.
+7. Only then make Ahana selectable/default and publish a build.
 
-## Important model limitations
-The upstream model card notes flatter intonation/emotion than natural human speech, possible mispronunciation of rare names and loanwords, and no published MOS/human listening evaluation. CPU support on desktop/server does not establish acceptable speed or compatibility on Android.
+## Non-negotiable behavior
+- No paid API and no cloud inference for ordinary speech synthesis.
+- One-time model/runtime download is allowed; synthesis must work offline afterwards.
+- Do not transmit user text or voice to an external service.
+- Keep speech recognition and AI-answer provider independent from TTS.
+- Never select the v1 Charvi voice and label it Ahana.
 
-## Sources
-- Model card: https://huggingface.co/Oomni/mithi-v2-flash
-- Upstream runtime: https://huggingface.co/Oomni/mithi-v2-flash/blob/main/run.py
-- Model config: https://huggingface.co/Oomni/mithi-v2-flash/blob/main/config.json
-- Existing NekoSpeak Android TTS engine: https://github.com/siva-sub/NekoSpeak
+## Source references
+- Original model card: https://huggingface.co/Oomni/mithi-v2-flash
+- Original model config: https://huggingface.co/Oomni/mithi-v2-flash/blob/main/config.json
+- Community ONNX export and graph contract: https://huggingface.co/AXEUS6354/mithi-v2-flash-onnx
+- Chaquopy Android integration documentation (potential Python embedding route; does not by itself guarantee PyTorch/model dependency compatibility): https://chaquo.com/chaquopy/doc/current/android.html

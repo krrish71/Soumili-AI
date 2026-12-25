@@ -4,6 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.net.Uri;
+import android.media.AudioManager;
 import android.os.*;
 import android.speech.tts.*;
 import android.speech.SpeechRecognizer;
@@ -20,8 +21,12 @@ public final class SoumiliVoiceService extends Service {
     private SpeechRecognizer speechRecognizer; private Intent recognitionIntent; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
     private boolean running=false, speaking=false, busy=false, ttsReady=false, activated=false, stopping=false, suppressNextReply=false;
     private String pendingSpeech=null;
+    private AudioManager audioManager;
+    private int originalRingerMode=AudioManager.RINGER_MODE_NORMAL;
+    private boolean ringerModeCaptured=false;
+    private final Runnable restoreRingerMode=()->{restoreOriginalRingerMode();};
 
-    @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
+    @Override public void onCreate(){super.onCreate(); audioManager=(AudioManager)getSystemService(AUDIO_SERVICE); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
     @Override public int onStartCommand(Intent in,int flags,int id){
         if(in!=null && ACTION_STOP.equals(in.getAction())){stopVoice();return START_NOT_STICKY;}
         if(in!=null && ACTION_SILENCE.equals(in.getAction())){
@@ -33,6 +38,7 @@ public final class SoumiliVoiceService extends Service {
             return START_NOT_STICKY;
         }
         if(!running) try {
+            captureOriginalRingerMode();
             Notification n=notification();
             if(Build.VERSION.SDK_INT>=29) startForeground(7102,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(7102,n);
@@ -43,8 +49,18 @@ public final class SoumiliVoiceService extends Service {
             // This avoids the microphone and TTS trying to start at the same time.
             if(ttsReady) say("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
             else if(tts==null) listen();
+            h.removeCallbacks(restoreRingerMode);
+            h.postDelayed(restoreRingerMode,700);
         }catch(Exception e){stopSelf();}
         return START_NOT_STICKY;
+    }
+    private void captureOriginalRingerMode(){
+        if(audioManager==null)return;
+        try{originalRingerMode=audioManager.getRingerMode();ringerModeCaptured=true;}catch(Exception ignored){}
+    }
+    private void restoreOriginalRingerMode(){
+        if(!ringerModeCaptured||audioManager==null)return;
+        try{if(audioManager.getRingerMode()!=originalRingerMode)audioManager.setRingerMode(originalRingerMode);}catch(Exception ignored){}
     }
     private void createChannel(){
         if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(CHANNEL,"Soumili voice listening",NotificationManager.IMPORTANCE_LOW);c.setDescription("সৌমিলি অন্য অ্যাপেও ভয়েস কমান্ড শুনবে");getSystemService(NotificationManager.class).createNotificationChannel(c);}
@@ -176,6 +192,8 @@ public final class SoumiliVoiceService extends Service {
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE,getPackageName());
             }
             speechRecognizer.startListening(recognitionIntent);
+            h.removeCallbacks(restoreRingerMode);
+            h.postDelayed(restoreRingerMode,500);
         }catch(Exception e){
             h.postDelayed(restartRecognition,900);
         }

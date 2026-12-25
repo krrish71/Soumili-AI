@@ -115,143 +115,62 @@ public class MainActivity extends Activity {
     }
 
     private void buildScreen() {
-        getWindow().setStatusBarColor(Color.rgb(11, 17, 35));
-        getWindow().setNavigationBarColor(Color.rgb(11, 17, 35));
+        final int bg = Color.rgb(8, 13, 29);
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
         getWindow().getDecorView().setSystemUiVisibility(0);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Color.rgb(11, 17, 35));
-
         LinearLayout root = vertical();
-        root.setPadding(dp(22), dp(20), dp(22), dp(28));
-        scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(dp(24), dp(24), dp(24), dp(24));
+        root.setBackgroundColor(bg);
 
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView logo = label("S", 21, Color.WHITE, true);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(gradient(Color.rgb(39, 212, 226), Color.rgb(83, 105, 255), 17,
-            GradientDrawable.Orientation.TL_BR));
-        top.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        status = label("", 1, Color.TRANSPARENT, false);
+        status.setVisibility(View.GONE);
 
-        LinearLayout brand = vertical();
-        TextView name = label("SOUMILI AI", 16, Color.WHITE, true);
-        TextView tagline = label("YOUR PERSONAL ASSISTANT", 9, Color.rgb(139, 158, 193), true);
-        brand.addView(name);
-        brand.addView(tagline);
-        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(0, -2, 1);
-        brandParams.leftMargin = dp(12);
-        top.addView(brand, brandParams);
+        TextView microphone = label("🎙", 92, Color.WHITE, true);
+        microphone.setGravity(Gravity.CENTER);
+        microphone.setBackground(gradient(Color.rgb(42, 218, 222),
+            Color.rgb(86, 103, 255), 200, GradientDrawable.Orientation.TL_BR));
+        microphone.setElevation(dp(16));
+        microphone.setClickable(true);
+        microphone.setFocusable(true);
+        microphone.setContentDescription("Microphone");
+        LinearLayout.LayoutParams micParams = new LinearLayout.LayoutParams(dp(190), dp(190));
+        micParams.gravity = Gravity.CENTER;
+        root.addView(microphone, micParams);
 
-        TextView ready = label("● প্রস্তুত", 11, Color.rgb(98, 235, 190), true);
-        ready.setPadding(dp(11), dp(8), dp(11), dp(8));
-        ready.setBackground(shape(Color.rgb(24, 55, 62), 30));
-        top.addView(ready);
-        root.addView(top);
+        android.widget.Switch power = new android.widget.Switch(this);
+        power.setText("");
+        power.setShowText(false);
+        power.setContentDescription("Soumili voice on/off");
+        power.setChecked(getPreferences(0).getBoolean("voice_enabled", false));
+        LinearLayout.LayoutParams powerParams = new LinearLayout.LayoutParams(-2, -2);
+        powerParams.gravity = Gravity.CENTER;
+        powerParams.topMargin = dp(46);
+        root.addView(power, powerParams);
 
-        TextView aiSettings = label("⚙   অফলাইন AI মডেল  •  Qwen3", 14, Color.rgb(91, 220, 255), true);
-        aiSettings.setGravity(Gravity.CENTER);
-        aiSettings.setPadding(dp(14), dp(13), dp(14), dp(13));
-        aiSettings.setBackground(shape(Color.rgb(27, 38, 66), 16));
-        LinearLayout.LayoutParams aiSettingsParams = new LinearLayout.LayoutParams(-1, -2);
-        aiSettingsParams.topMargin = dp(16);
-        root.addView(aiSettings, aiSettingsParams);
-        aiSettings.setOnClickListener(v -> showAiSettings());
-
-        LinearLayout hero = vertical();
-        hero.setGravity(Gravity.CENTER);
-        hero.setPadding(dp(20), dp(24), dp(20), dp(22));
-        hero.setBackground(gradient(Color.rgb(31, 61, 111), Color.rgb(28, 35, 78), 28,
-            GradientDrawable.Orientation.TL_BR));
-        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, -2);
-        heroParams.topMargin = dp(24);
-
-        TextView orb = label("✦", 43, Color.WHITE, true);
-        orb.setGravity(Gravity.CENTER);
-        orb.setBackground(gradient(Color.rgb(45, 220, 226), Color.rgb(94, 103, 255), 100,
-            GradientDrawable.Orientation.TL_BR));
-        orb.setElevation(dp(8));
-        LinearLayout.LayoutParams orbParams = new LinearLayout.LayoutParams(dp(92), dp(92));
-        hero.addView(orb, orbParams);
-
-        TextView ask = label("সৌমিলির সাথে কথা বলো", 19, Color.WHITE, true);
-        ask.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams askParams = new LinearLayout.LayoutParams(-1, -2);
-        askParams.topMargin = dp(18);
-        hero.addView(ask, askParams);
-
-        status = label("আমি প্রস্তুত। নিচের বোতাম চাপলে শুনতে শুরু করব।", 13,
-            Color.rgb(194, 211, 239), false);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(dp(8), dp(8), dp(8), dp(12));
-        hero.addView(status, new LinearLayout.LayoutParams(-1, -2));
-
-        // Direct text command box: users can ask without starting the microphone.
-        LinearLayout commandRow = new LinearLayout(this);
-        commandRow.setOrientation(LinearLayout.HORIZONTAL);
-        commandRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams commandRowParams = new LinearLayout.LayoutParams(-1, -2);
-        commandRowParams.topMargin = dp(12);
-        EditText commandInput = new EditText(this);
-        commandInput.setSingleLine(false);
-        commandInput.setMinLines(1);
-        commandInput.setMaxLines(4);
-        commandInput.setTextSize(15);
-        commandInput.setTextColor(Color.WHITE);
-        commandInput.setHintTextColor(Color.rgb(164, 180, 210));
-        commandInput.setHint("এখানে প্রশ্ন বা কমান্ড লিখুন…");
-        commandInput.setPadding(dp(14), dp(12), dp(14), dp(12));
-        commandInput.setBackground(shape(Color.rgb(19, 31, 57), 14));
-        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, -2, 1);
-        inputParams.rightMargin = dp(8);
-        commandRow.addView(commandInput, inputParams);
-        Button sendCommand = new Button(this);
-        sendCommand.setText("পাঠান");
-        sendCommand.setTextSize(13);
-        sendCommand.setOnClickListener(v -> {
-            String question = commandInput.getText().toString().trim();
-            if (question.isEmpty()) { status.setText("আগে প্রশ্ন বা কমান্ড লিখুন।"); return; }
-            commandInput.setText("");
-            answerWithLocalLlm(question);
+        microphone.setOnClickListener(v -> {
+            if (!power.isChecked()) power.setChecked(true);
+            else startVoiceService();
         });
-        commandRow.addView(sendCommand, new LinearLayout.LayoutParams(-2, dp(52)));
-        hero.addView(commandRow, commandRowParams);
-        TextView listen = label("🎙   সব অ্যাপের মধ্যেও শুনবে", 16, Color.rgb(9, 24, 48), true);
-        listen.setGravity(Gravity.CENTER);
-        listen.setPadding(dp(24), dp(15), dp(24), dp(15));
-        listen.setBackground(gradient(Color.rgb(71, 231, 220), Color.rgb(106, 174, 255), 18,
-            GradientDrawable.Orientation.LEFT_RIGHT));
-        listen.setGravity(Gravity.CENTER);
-        listen.setMinHeight(dp(56));
-        listen.setClickable(true);
-        listen.setFocusable(true);
-        listen.setOnClickListener(v -> {
-            v.setEnabled(false);
-            startVoiceService();
-            v.postDelayed(() -> v.setEnabled(true), 900);
+
+        power.setOnCheckedChangeListener((button, checked) -> {
+            getPreferences(0).edit().putBoolean("voice_enabled", checked).apply();
+            if (checked) {
+                startVoiceService();
+            } else {
+                try {
+                    Intent service = new Intent(this, SoumiliVoiceService.class);
+                    service.setAction(SoumiliVoiceService.ACTION_STOP);
+                    startService(service);
+                } catch (Exception ignored) { }
+                stopRecognizer();
+                if (tts != null) tts.stop();
+            }
         });
-        hero.addView(listen, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView stopSpeech = label("কথা থামান", 14, Color.rgb(206, 218, 239), true);
-        stopSpeech.setGravity(Gravity.CENTER);
-        stopSpeech.setPadding(dp(12), dp(12), dp(12), dp(12));
-        stopSpeech.setMinHeight(dp(48));
-        stopSpeech.setClickable(true);
-        stopSpeech.setFocusable(true);
-        stopSpeech.setOnClickListener(v -> stopSpeaking());
-        hero.addView(stopSpeech, new LinearLayout.LayoutParams(-1, -2));
-        root.addView(hero, heroParams);
-
-        TextView footer = label("সৌমিলি AI  •  সহজ, নিরাপদ, তোমার পাশে", 11,
-            Color.rgb(112, 130, 163), false);
-        footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(26);
-        root.addView(footer, footerParams);
-
-        setContentView(scroll);
+        setContentView(root);
     }
 
     private void initTts() {

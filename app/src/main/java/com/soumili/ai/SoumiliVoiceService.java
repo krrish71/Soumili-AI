@@ -48,28 +48,45 @@ public final class SoumiliVoiceService extends Service {
     private void initTts(){
         tts=new TextToSpeech(this,r->{
             if(r!=TextToSpeech.SUCCESS||tts==null)return;
-            int status=tts.setLanguage(Locale.forLanguageTag("bn-BD"));
-            if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED)
-                status=tts.setLanguage(Locale.forLanguageTag("bn-IN"));
-            ttsReady=status!=TextToSpeech.LANG_MISSING_DATA&&status!=TextToSpeech.LANG_NOT_SUPPORTED;
-            // Prefer a Bengali (Bangladesh) female-sounding voice; fall back to Bengali (India).
+            // Prefer the device's Bengali (India) voice; use Bengali (Bangladesh)
+            // only when an India voice is not installed.
+            Locale india=Locale.forLanguageTag("bn-IN");
+            Locale bangladesh=Locale.forLanguageTag("bn-BD");
+            int status=tts.setLanguage(india);
+            boolean selectedIndia=status!=TextToSpeech.LANG_MISSING_DATA
+                    &&status!=TextToSpeech.LANG_NOT_SUPPORTED;
+            if(!selectedIndia){
+                status=tts.setLanguage(bangladesh);
+            }
+            ttsReady=status!=TextToSpeech.LANG_MISSING_DATA
+                    &&status!=TextToSpeech.LANG_NOT_SUPPORTED;
             try{
                 Set<Voice> voices=tts.getVoices();
-                Voice best=null;int bestScore=Integer.MIN_VALUE;
+                Voice best=null;
+                int bestScore=Integer.MIN_VALUE;
+                String wantedCountry=selectedIndia?"IN":"BD";
                 if(voices!=null)for(Voice voice:voices){
                     Locale locale=voice.getLocale();
-                    if(locale==null||!"bn".equalsIgnoreCase(locale.getLanguage()))continue;
+                    if(locale==null||!"bn".equalsIgnoreCase(locale.getLanguage())
+                            ||!wantedCountry.equalsIgnoreCase(locale.getCountry()))continue;
                     String name=voice.getName()==null?"":voice.getName().toLowerCase(Locale.ROOT);
                     int score=0;
-                    if("BD".equalsIgnoreCase(locale.getCountry()))score+=100;
-                    else if("IN".equalsIgnoreCase(locale.getCountry()))score+=70;
-                    if(name.contains("female")||name.contains("woman")||name.contains("nabanita"))score+=40;
-                    if(!voice.isNetworkConnectionRequired())score+=5;
+                    // Prefer an explicitly female voice when the engine exposes that metadata.
+                    if(name.contains("female")||name.contains("woman")||name.contains("fem")
+                            ||name.contains("aisha")||name.contains("heera")
+                            ||name.contains("priya"))score+=100;
+                    if(!voice.isNetworkConnectionRequired())score+=10;
+                    if(voice.getQuality()==Voice.QUALITY_VERY_HIGH)score+=5;
                     if(score>bestScore){best=voice;bestScore=score;}
                 }
                 if(best!=null){tts.setVoice(best);ttsReady=true;}
+                else if(!selectedIndia){
+                    // Keep the Bangladesh locale as the explicit fallback.
+                    int bd=tts.setLanguage(bangladesh);
+                    ttsReady=bd!=TextToSpeech.LANG_MISSING_DATA&&bd!=TextToSpeech.LANG_NOT_SUPPORTED;
+                }
             }catch(Exception ignored){}
-            // Faster on-device speech output.
+            // Fast speech output with a slightly higher pitch.
             tts.setSpeechRate(1.12f);
             tts.setPitch(1.10f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){

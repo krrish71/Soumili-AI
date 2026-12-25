@@ -78,10 +78,12 @@ public final class SoumiliVoiceService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("সৌমিলি শুনছে").setContentText("অন্য অ্যাপ ব্যবহার করলেও ভয়েস কমান্ড শুনবে").setContentIntent(op).setOngoing(true).addAction(android.R.drawable.ic_media_pause,"শোনা বন্ধ",p).build();
     }
+    private boolean shouldUseMithiEngine(){
+        if(isNetworkAvailable()||mithiEngineRejected)return false;
+        try{getPackageManager().getPackageInfo(MITHI_ENGINE_PACKAGE,0);return true;}catch(Exception ignored){return false;}
+    }
     private void initTts(){
-        boolean mithiInstalled=false;
-        try{getPackageManager().getPackageInfo(MITHI_ENGINE_PACKAGE,0);mithiInstalled=true;}catch(Exception ignored){}
-        usingMithiEngine=!isNetworkAvailable()&&mithiInstalled&&!mithiEngineRejected;
+        usingMithiEngine=shouldUseMithiEngine();
         TextToSpeech.OnInitListener listener=r->{
             if(r!=TextToSpeech.SUCCESS||tts==null){
                 // TTS may be missing or fail to initialize on some Android builds.
@@ -295,6 +297,15 @@ public final class SoumiliVoiceService extends Service {
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}
     private void say(String text){
         if(!running)return;
+        boolean desiredMithi=shouldUseMithiEngine();
+        if(desiredMithi!=usingMithiEngine){
+            pendingSpeech=text;
+            speaking=true;
+            if(tts!=null){try{tts.stop();tts.shutdown();}catch(Exception ignored){}}
+            tts=null;ttsReady=false;
+            initTts();
+            return;
+        }
         if(speechRecognizer!=null){try{speechRecognizer.cancel();}catch(Exception ignored){}}
         if(!ttsReady||tts==null){
             pendingSpeech=text;

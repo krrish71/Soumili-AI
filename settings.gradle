@@ -11,9 +11,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url 'https://jitpack.io' }
     }
 }
 
 rootProject.name = 'SoumiliAI'
 include ':app'
+include ':llama'
+project(':llama').projectDir = file('llama.cpp/examples/llama.android/lib')

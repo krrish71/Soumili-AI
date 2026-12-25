@@ -195,8 +195,8 @@ public final class SoumiliVoiceService extends Service {
             mediaPlayer.setDataSource(file.getAbsolutePath());
             mediaPlayer.setOnCompletionListener(mp->{mp.release();if(mediaPlayer==mp)mediaPlayer=null;speaking=false;if(running&&!busy&&!stopping)listen();});
             mediaPlayer.setOnErrorListener((mp,what,extra)->{mp.release();if(mediaPlayer==mp)mediaPlayer=null;speaking=false;if(running&&!busy)listen();return true;});
-            mediaPlayer.prepareAsync();
             mediaPlayer.setOnPreparedListener(MediaPlayer::start);
+            mediaPlayer.prepareAsync();
         }catch(Exception e){
             if(mediaPlayer!=null){mediaPlayer.release();mediaPlayer=null;}
             speaking=false;

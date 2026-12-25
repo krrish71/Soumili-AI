@@ -193,12 +193,23 @@ public class MainActivity extends Activity {
         listen.setPadding(dp(24), dp(15), dp(24), dp(15));
         listen.setBackground(gradient(Color.rgb(71, 231, 220), Color.rgb(106, 174, 255), 18,
             GradientDrawable.Orientation.LEFT_RIGHT));
-        listen.setOnClickListener(v -> startVoiceService());
+        listen.setGravity(Gravity.CENTER);
+        listen.setMinHeight(dp(56));
+        listen.setClickable(true);
+        listen.setFocusable(true);
+        listen.setOnClickListener(v -> {
+            v.setEnabled(false);
+            startVoiceService();
+            v.postDelayed(() -> v.setEnabled(true), 900);
+        });
         hero.addView(listen, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView stopSpeech = label("কথা থামান", 12, Color.rgb(206, 218, 239), true);
+        TextView stopSpeech = label("কথা থামান", 14, Color.rgb(206, 218, 239), true);
         stopSpeech.setGravity(Gravity.CENTER);
-        stopSpeech.setPadding(dp(12), dp(12), dp(12), dp(4));
+        stopSpeech.setPadding(dp(12), dp(12), dp(12), dp(12));
+        stopSpeech.setMinHeight(dp(48));
+        stopSpeech.setClickable(true);
+        stopSpeech.setFocusable(true);
         stopSpeech.setOnClickListener(v -> stopSpeaking());
         hero.addView(stopSpeech, new LinearLayout.LayoutParams(-1, -2));
         root.addView(hero, heroParams);
@@ -794,7 +805,12 @@ public class MainActivity extends Activity {
 
     private void stopSpeaking() {
         if (tts != null) tts.stop();
-        status.setText("কথা বলা থামানো হয়েছে।");
+        try {
+            Intent silence = new Intent(this, SoumiliVoiceService.class);
+            silence.setAction(SoumiliVoiceService.ACTION_SILENCE);
+            startService(silence);
+        } catch (Exception ignored) { }
+        status.setText("কথা বলা থামানো হয়েছে। সৌমিলি শুনতে থাকবে।");
     }
 
     // Strip Markdown formatting before TTS so symbols are not spoken aloud.

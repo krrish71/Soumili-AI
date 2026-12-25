@@ -24,6 +24,7 @@ public final class SoumiliVoiceService extends Service {
     private SpeechRecognizer speechRecognizer; private Intent recognitionIntent; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
     private boolean running=false, speaking=false, busy=false, ttsReady=false, activated=false, stopping=false, suppressNextReply=false;
     private static final String MITHI_ENGINE_PACKAGE="com.nekospeak.tts";
+    private static final String MITHI_AHANA_VOICE="mithi:bn:ahana";
     private boolean usingMithiEngine=false, mithiEngineRejected=false;
     private String pendingSpeech=null;
     private AudioManager audioManager;
@@ -79,7 +80,7 @@ public final class SoumiliVoiceService extends Service {
         return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("সৌমিলি শুনছে").setContentText("অন্য অ্যাপ ব্যবহার করলেও ভয়েস কমান্ড শুনবে").setContentIntent(op).setOngoing(true).addAction(android.R.drawable.ic_media_pause,"শোনা বন্ধ",p).build();
     }
     private boolean shouldUseMithiEngine(){
-        if(isNetworkAvailable()||mithiEngineRejected)return false;
+        if(mithiEngineRejected)return false;
         try{getPackageManager().getPackageInfo(MITHI_ENGINE_PACKAGE,0);return true;}catch(Exception ignored){return false;}
     }
     private void initTts(){
@@ -97,7 +98,7 @@ public final class SoumiliVoiceService extends Service {
                 try{
                     Set<Voice> available=tts.getVoices();
                     if(available!=null)for(Voice voice:available)
-                        if("mithi:bn:charvi".equalsIgnoreCase(voice.getName())){selected=voice;break;}
+                        if(MITHI_AHANA_VOICE.equalsIgnoreCase(voice.getName())){selected=voice;break;}
                 }catch(Exception ignored){}
                 if(selected!=null)try{tts.setVoice(selected);ttsReady=true;}catch(Exception ignored){ttsReady=false;}
                 if(!ttsReady){

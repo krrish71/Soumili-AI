@@ -203,7 +203,7 @@ public final class SoumiliVoiceService extends Service {
             if(running)h.postDelayed(()->listen(),500);
         }
     }
-    private void sayStop(String text){stopping=true;if(ttsReady&&tts!=null){speaking=true;tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_stop");h.postDelayed(()->stopVoice(),2600);}else stopVoice();}
+    private void sayStop(String text){stopping=true;releaseRecorder();if(ttsReady&&tts!=null){speaking=true;tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_stop");h.postDelayed(()->stopVoice(),2600);}else stopVoice();}
     private void stopVoice(){
         running=false;h.removeCallbacksAndMessages(null);
         releaseRecorder();

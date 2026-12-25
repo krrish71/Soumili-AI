@@ -1,4 +1,4 @@
-const MODEL = "gemini-3.5-flash-lite";
+const MODEL = "gemini-helium";
 const SYSTEM_INSTRUCTION =
   "তোমার নাম সৌমিলি। তুমি ব্যবহারকারীর ব্যক্তিগত বাংলা AI সহকারী। " +
   "স্বাভাবিক, বন্ধুত্বপূর্ণ ও পরিষ্কার বাংলায় উত্তর দেবে। প্রশ্ন যে ভাষায় করা হয়, " +

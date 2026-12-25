@@ -246,7 +246,7 @@ public final class SoumiliVoiceService extends Service {
         if(open&&has(n,"ফেসবুক","facebook")){launch("com.facebook.katana","Facebook");return;}
         if(open&&has(n,"ফোন","ডায়ালার","ডায়ালার","dialer")){try{startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));say("ফোন খুলছি।");}catch(Exception e){say("ফোনের ডায়ালার খোলা যায়নি।");}return;}
         if(open&&has(n,"কন্টাক্ট","contact")){try{Intent i=new Intent(Intent.ACTION_PICK,Uri.parse("content://contacts/people")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say("কন্টাক্ট খুলছি।");}catch(Exception e){say("কন্টাক্ট খোলা যায়নি।");}return;}
-        busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){ans="দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। AI সেটিংস পরীক্ষা করো।";}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
+        busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){String detail=e.getMessage();ans=(detail==null||detail.trim().isEmpty())?"AI সংযোগে সমস্যা হয়েছে।":"AI সংযোগে সমস্যা: "+detail;}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
     }
     private boolean isWakeWord(String first){
         return "সৌমিলি".equals(first)||"সৌমিলী".equals(first)

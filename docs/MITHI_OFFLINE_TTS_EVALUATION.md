@@ -1,6 +1,6 @@
 # Mithi Offline Bengali TTS — Android Integration Evaluation
 
-Status: evaluation only; the Android TTS engine has NOT been replaced in this branch.
+Status: dual-mode fallback routing has been added to `SoumiliVoiceService`; Mithi offline inference is still not integrated or device-tested.
 
 ## Why this is not a drop-in Android dependency
 
@@ -20,8 +20,9 @@ Therefore, adding the Hugging Face model files or a guessed Gradle dependency wo
 2. Confirm that the full text-normalization, phonemization, tokenization, ONNX graph execution, and audio playback pipeline works with airplane mode enabled after the first asset download.
 3. Test all five female voices with natural Bengali phrases, numbers, dates, English loanwords, and longer replies on a Redmi 15C-class device.
 4. Measure cold-start time, synthesis latency, peak memory, APK/download size, and audio glitches.
-5. Only after the proof-of-concept passes, introduce a Java TTS engine interface and route `SoumiliVoiceService` speech through Mithi. Keep Android TextToSpeech as an explicit fallback if the model fails to load.
-6. Keep the TTS engine separate from speech recognition and the AI answer provider. This work changes voice output only; it does not make the language model offline.
+5. The current branch now prefers a network-required Bengali Android TTS voice when the device has validated internet, and a locally available Bengali voice when offline. If the preferred voice is unavailable, Android TTS falls back to another installed Bengali voice. This is an interim online/offline mode, not Mithi.
+6. After the Mithi proof-of-concept passes, introduce a Java TTS engine interface and route offline speech through Mithi. Keep Android TextToSpeech as the online path and as an explicit fallback if Mithi fails to load.
+7. Keep the TTS engine separate from speech recognition and the AI answer provider. This work changes voice output only; it does not make the language model offline.
 
 ## Acceptance criteria
 
@@ -38,4 +39,4 @@ Therefore, adding the Hugging Face model files or a guessed Gradle dependency wo
 - Demo: https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo
 - License: Apache-2.0 (retain upstream license and acknowledgements when redistributing model/code).
 
-This document records the verified integration constraints; it is not a claim that Mithi is already integrated or that the Android build has been tested.
+This document records the verified integration constraints and the interim network-aware Android TTS routing. It is not a claim that Mithi is already integrated or that the Android build/device behavior has been tested.

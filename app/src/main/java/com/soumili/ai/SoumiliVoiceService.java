@@ -17,7 +17,7 @@ public final class SoumiliVoiceService extends Service {
     private static final String CHANNEL="soumili_voice";
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private SpeechRecognizer speechRecognizer; private Intent recognitionIntent; private MediaPlayer mediaPlayer; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
+    private SpeechRecognizer speechRecognizer; private Intent recognitionIntent; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
     private boolean running=false, speaking=false, busy=false, ttsReady=false, activated=false, stopping=false;
 
     @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
@@ -117,7 +117,6 @@ public final class SoumiliVoiceService extends Service {
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"bn-BD");
-                recognitionIntent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE,true);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false);
                 recognitionIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
@@ -178,27 +177,10 @@ public final class SoumiliVoiceService extends Service {
             if(running)h.postDelayed(()->listen(),700);
         }
     }
-    private void playGeminiAudio(File file){
-        if(!running){speaking=false;return;}
-        try{
-            if(mediaPlayer!=null){mediaPlayer.release();mediaPlayer=null;}
-            mediaPlayer=new MediaPlayer();
-            mediaPlayer.setDataSource(file.getAbsolutePath());
-            mediaPlayer.setOnCompletionListener(mp->{mp.release();if(mediaPlayer==mp)mediaPlayer=null;speaking=false;if(running&&!busy&&!stopping)listen();});
-            mediaPlayer.setOnErrorListener((mp,what,extra)->{mp.release();if(mediaPlayer==mp)mediaPlayer=null;speaking=false;if(running&&!busy)listen();return true;});
-            mediaPlayer.setOnPreparedListener(MediaPlayer::start);
-            mediaPlayer.prepareAsync();
-        }catch(Exception e){
-            if(mediaPlayer!=null){mediaPlayer.release();mediaPlayer=null;}
-            speaking=false;
-            if(running)h.postDelayed(()->listen(),500);
-        }
-    }
     private void sayStop(String text){stopping=true;if(speechRecognizer!=null){try{speechRecognizer.cancel();}catch(Exception ignored){}}if(ttsReady&&tts!=null){speaking=true;tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_stop");h.postDelayed(()->stopVoice(),1800);}else stopVoice();}
     private void stopVoice(){
         running=false;h.removeCallbacksAndMessages(null);
         if(speechRecognizer!=null){try{speechRecognizer.cancel();speechRecognizer.destroy();}catch(Exception ignored){}speechRecognizer=null;}
-        if(mediaPlayer!=null){try{mediaPlayer.stop();}catch(Exception ignored){}mediaPlayer.release();mediaPlayer=null;}
         if(tts!=null)try{tts.stop();}catch(Exception ignored){}
         if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}lock=null;
         stopForeground(true);stopSelf();

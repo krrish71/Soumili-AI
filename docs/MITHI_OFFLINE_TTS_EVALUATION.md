@@ -1,6 +1,6 @@
 # Mithi Offline Bengali TTS — Android Integration Evaluation
 
-Status: dual-mode fallback routing has been added to `SoumiliVoiceService`; Mithi offline inference is still not integrated or device-tested.
+Status: `SoumiliVoiceService` now routes to the optional NekoSpeak Mithi Edge Android TTS engine when offline and the engine is installed with the Bengali Charvi voice available. When online, it prefers the device's network Bengali voice. Android system TTS remains the fallback. This bridge has not yet been built or device-tested.
 
 ## Why this is not a drop-in Android dependency
 
@@ -20,8 +20,9 @@ Therefore, adding the Hugging Face model files or a guessed Gradle dependency wo
 2. Confirm that the full text-normalization, phonemization, tokenization, ONNX graph execution, and audio playback pipeline works with airplane mode enabled after the first asset download.
 3. Test all five female voices with natural Bengali phrases, numbers, dates, English loanwords, and longer replies on a Redmi 15C-class device.
 4. Measure cold-start time, synthesis latency, peak memory, APK/download size, and audio glitches.
-5. The current branch now prefers a network-required Bengali Android TTS voice when the device has validated internet, and a locally available Bengali voice when offline. If the preferred voice is unavailable, Android TTS falls back to another installed Bengali voice. This is an interim online/offline mode, not Mithi.
-6. After the Mithi proof-of-concept passes, introduce a Java TTS engine interface and route offline speech through Mithi. Keep Android TextToSpeech as the online path and as an explicit fallback if Mithi fails to load.
+5. A practical native Android integration was found in the open-source NekoSpeak project. Its Mithi Edge engine implements the model graphs, phoneme processing and Android TTS service. To avoid copying a large set of Kotlin, ONNX and native G2P modules into this Java app, this branch uses Android's public TextToSpeech engine API to connect to NekoSpeak when it is installed.
+6. The current branch selects NekoSpeak's `mithi:bn:charvi` voice when the phone is offline and that voice is exposed by the installed NekoSpeak engine. When online, it prefers an installed network-required Bengali voice from the system TTS engine. If NekoSpeak or its Mithi Bengali voice is unavailable, it falls back to Android system TTS.
+7. NekoSpeak must be installed separately; in NekoSpeak choose/download Mithi v1 Edge and select the female Charvi Bengali voice. The Soumili integration cannot download or configure NekoSpeak's model bank automatically.
 7. Keep the TTS engine separate from speech recognition and the AI answer provider. This work changes voice output only; it does not make the language model offline.
 
 ## Acceptance criteria
@@ -39,4 +40,4 @@ Therefore, adding the Hugging Face model files or a guessed Gradle dependency wo
 - Demo: https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo
 - License: Apache-2.0 (retain upstream license and acknowledgements when redistributing model/code).
 
-This document records the verified integration constraints and the interim network-aware Android TTS routing. It is not a claim that Mithi is already integrated or that the Android build/device behavior has been tested.
+This document records the NekoSpeak TextToSpeech bridge and verified upstream integration path. The bridge and APK still require a successful CI build and handset test before it can be called complete.

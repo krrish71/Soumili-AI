@@ -65,42 +65,43 @@ public final class AiAssistant {
         return transcript.trim();
     }
 
-    /** Synthesizes Bengali speech with Gemini TTS. */
+    /** Gemini 3.8 Flash-Lite TTS via the Gemini Developer API. */
     public byte[] synthesizeSpeech(String text) throws Exception {
         String apiKey = keys.getKey("gemini");
         if (apiKey.isEmpty()) throw new Exception("Gemini API Key যুক্ত করা হয়নি।");
+        JSONObject spokenText = new JSONObject().put("type", "text").put("text", text)
+            .put("annotations", new JSONArray().put(new JSONObject()
+                .put("type", "speech_metadata")
+                .put("style", "Speak naturally in Bengali with a warm, friendly feminine voice.")));
+        JSONObject userInput = new JSONObject().put("type", "user_input")
+            .put("content", new JSONArray().put(spokenText));
         JSONObject body = new JSONObject()
-            .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
-                .put("parts", new JSONArray().put(new JSONObject().put("text",
-                    "Speak naturally in Bengali with a warm, friendly feminine voice. Text: " + text)))))
-            .put("generationConfig", new JSONObject()
-                .put("responseModalities", new JSONArray().put("AUDIO"))
-                .put("speechConfig", new JSONObject().put("voiceConfig",
-                    new JSONObject().put("prebuiltVoiceConfig",
-                        new JSONObject().put("voiceName", "Kore")))));
+            .put("model", "gemini-3.8-flash-lite-tts")
+            .put("input", new JSONArray().put(userInput))
+            .put("response_format", new JSONObject().put("type", "audio"))
+            .put("generation_config", new JSONObject()
+                .put("speech_config", new JSONArray().put(new JSONObject().put("voice", "Kore"))));
         JSONObject response = post(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-tts:generateContent",
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
             body, "x-goog-api-key", apiKey);
-        JSONArray candidates = response.optJSONArray("candidates");
-        if (candidates != null && candidates.length() > 0) {
-            JSONObject content = candidates.optJSONObject(0).optJSONObject("content");
-            JSONArray parts = content == null ? null : content.optJSONArray("parts");
-            if (parts != null) for (int i = 0; i < parts.length(); i++) {
-                JSONObject inline = parts.optJSONObject(i);
-                JSONObject data = inline == null ? null : inline.optJSONObject("inlineData");
-                if (data != null) {
-                    String encoded = data.optString("data", "");
-                    if (!encoded.isEmpty()) {
-                        byte[] audio = Base64.decode(encoded, Base64.DEFAULT);
-                        // Gemini TTS may return a complete WAV or headerless 24 kHz PCM.
-                        if (audio.length >= 12 && audio[0] == 'R' && audio[1] == 'I'
-                                && audio[2] == 'F' && audio[3] == 'F') return audio;
-                        return pcmToWav(audio, 24000, 1, 16);
-                    }
-                }
+        JSONArray steps = response.optJSONArray("steps");
+        if (steps != null) for (int i = steps.length()-1; i >= 0; i--) {
+            JSONObject step = steps.optJSONObject(i);
+            if (step == null || !"model_output".equals(step.optString("type"))) continue;
+            JSONArray content = step.optJSONArray("content");
+            if (content == null) continue;
+            for (int j = 0; j < content.length(); j++) {
+                JSONObject part = content.optJSONObject(j);
+                if (part == null || !"audio".equals(part.optString("type"))) continue;
+                String encoded = part.optString("data", "");
+                if (encoded.isEmpty()) continue;
+                byte[] audio = Base64.decode(encoded, Base64.DEFAULT);
+                if (audio.length >= 12 && audio[0]=='R' && audio[1]=='I'
+                        && audio[2]=='F' && audio[3]=='F') return audio;
+                return pcmToWav(audio, 24000, 1, 16);
             }
         }
-        throw new Exception("Gemini TTS অডিও তৈরি করতে পারেনি।");
+        throw new Exception("Gemini 3.8 TTS অডিও তৈরি করেনি। " + response.optString("status", ""));
     }
 
     private byte[] pcmToWav(byte[] pcm, int sampleRate, int channels, int bitsPerSample) {

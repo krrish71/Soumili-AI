@@ -4,6 +4,9 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.media.AudioManager;
 import android.os.*;
 import android.speech.tts.*;
@@ -20,6 +23,9 @@ public final class SoumiliVoiceService extends Service {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private SpeechRecognizer speechRecognizer; private Intent recognitionIntent; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
     private boolean running=false, speaking=false, busy=false, ttsReady=false, activated=false, stopping=false, suppressNextReply=false;
+    private static final String MITHI_ENGINE_PACKAGE="com.nekospeak.tts";
+    private static final String MITHI_AHANA_VOICE="mithi:bn:ahana";
+    private boolean usingMithiEngine=false, mithiEngineRejected=false;
     private String pendingSpeech=null;
     private AudioManager audioManager;
     private int originalRingerMode=AudioManager.RINGER_MODE_NORMAL;
@@ -73,8 +79,13 @@ public final class SoumiliVoiceService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("সৌমিলি শুনছে").setContentText("অন্য অ্যাপ ব্যবহার করলেও ভয়েস কমান্ড শুনবে").setContentIntent(op).setOngoing(true).addAction(android.R.drawable.ic_media_pause,"শোনা বন্ধ",p).build();
     }
+    private boolean shouldUseMithiEngine(){
+        if(mithiEngineRejected)return false;
+        try{getPackageManager().getPackageInfo(MITHI_ENGINE_PACKAGE,0);return true;}catch(Exception ignored){return false;}
+    }
     private void initTts(){
-        tts=new TextToSpeech(this,r->{
+        usingMithiEngine=shouldUseMithiEngine();
+        TextToSpeech.OnInitListener listener=r->{
             if(r!=TextToSpeech.SUCCESS||tts==null){
                 // TTS may be missing or fail to initialize on some Android builds.
                 // Voice recognition must still start instead of leaving the service idle.
@@ -82,24 +93,37 @@ public final class SoumiliVoiceService extends Service {
                 h.post(()->{if(running&&!stopping){speaking=false;listen();}});
                 return;
             }
-            // Prefer the device's Bengali (India) voice; use Bengali (Bangladesh)
-            // only when an India voice is not installed.
+            if(usingMithiEngine){
+                Voice selected=null;
+                try{
+                    Set<Voice> available=tts.getVoices();
+                    if(available!=null)for(Voice voice:available)
+                        if(MITHI_AHANA_VOICE.equalsIgnoreCase(voice.getName())){selected=voice;break;}
+                }catch(Exception ignored){}
+                if(selected!=null)try{tts.setVoice(selected);ttsReady=true;}catch(Exception ignored){ttsReady=false;}
+                if(!ttsReady){
+                    try{tts.shutdown();}catch(Exception ignored){}
+                    tts=null;usingMithiEngine=false;mithiEngineRejected=true;initTts();return;
+                }
+            }
             Locale india=Locale.forLanguageTag("bn-IN");
             Locale bangladesh=Locale.forLanguageTag("bn-BD");
-            int status=tts.setLanguage(india);
-            boolean selectedIndia=status!=TextToSpeech.LANG_MISSING_DATA
-                    &&status!=TextToSpeech.LANG_NOT_SUPPORTED;
-            if(!selectedIndia){
-                status=tts.setLanguage(bangladesh);
+            int status=TextToSpeech.SUCCESS;
+            boolean selectedIndia=true;
+            if(!usingMithiEngine){
+                status=tts.setLanguage(india);
+                selectedIndia=status!=TextToSpeech.LANG_MISSING_DATA
+                        &&status!=TextToSpeech.LANG_NOT_SUPPORTED;
+                if(!selectedIndia)status=tts.setLanguage(bangladesh);
+                ttsReady=status!=TextToSpeech.LANG_MISSING_DATA
+                        &&status!=TextToSpeech.LANG_NOT_SUPPORTED;
             }
-            ttsReady=status!=TextToSpeech.LANG_MISSING_DATA
-                    &&status!=TextToSpeech.LANG_NOT_SUPPORTED;
             try{
                 Set<Voice> voices=tts.getVoices();
                 Voice best=null;
                 int bestScore=Integer.MIN_VALUE;
                 String wantedCountry=selectedIndia?"IN":"BD";
-                if(voices!=null)for(Voice voice:voices){
+                if(!usingMithiEngine&&voices!=null)for(Voice voice:voices){
                     Locale locale=voice.getLocale();
                     if(locale==null||!"bn".equalsIgnoreCase(locale.getLanguage())
                             ||!wantedCountry.equalsIgnoreCase(locale.getCountry()))continue;
@@ -109,7 +133,10 @@ public final class SoumiliVoiceService extends Service {
                     if(name.contains("female")||name.contains("woman")||name.contains("fem")
                             ||name.contains("aisha")||name.contains("heera")
                             ||name.contains("priya"))score+=100;
-                    if(!voice.isNetworkConnectionRequired())score+=10;
+                    // Prefer a network voice when internet is available; prefer a local voice offline.
+                    // If the preferred type is unavailable, the highest-scoring Bengali voice remains the fallback.
+                    boolean preferNetwork=isNetworkAvailable();
+                    if(voice.isNetworkConnectionRequired()==preferNetwork)score+=20;
                     if(voice.getQuality()==Voice.QUALITY_VERY_HIGH)score+=5;
                     if(score>bestScore){best=voice;bestScore=score;}
                 }
@@ -144,7 +171,15 @@ public final class SoumiliVoiceService extends Service {
                     listen();
                 }
             }
-        });
+        };
+        try{
+            tts=usingMithiEngine
+                    ?new TextToSpeech(this,listener,MITHI_ENGINE_PACKAGE)
+                    :new TextToSpeech(this,listener);
+        }catch(Exception e){
+            if(usingMithiEngine){usingMithiEngine=false;mithiEngineRejected=true;initTts();}
+            else{ttsReady=false;tts=null;}
+        }
     }
     private void listen(){
         if(!running||speaking||busy||stopping)return;
@@ -243,6 +278,17 @@ public final class SoumiliVoiceService extends Service {
         if(open&&has(n,"কন্টাক্ট","contact")){try{Intent i=new Intent(Intent.ACTION_PICK,Uri.parse("content://contacts/people")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say("কন্টাক্ট খুলছি।");}catch(Exception e){say("কন্টাক্ট খোলা যায়নি।");}return;}
         busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){String detail=e.getMessage();ans=(detail==null||detail.trim().isEmpty())?"AI সংযোগে সমস্যা হয়েছে।":"AI সংযোগে সমস্যা: "+detail;}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
     }
+    private boolean isNetworkAvailable(){
+        try{
+            ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            if(cm==null)return false;
+            Network active=cm.getActiveNetwork();
+            if(active==null)return false;
+            NetworkCapabilities caps=cm.getNetworkCapabilities(active);
+            return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    &&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        }catch(Exception ignored){return false;}
+    }
     private boolean isWakeWord(String first){
         return "সৌমিলি".equals(first)||"সৌমিলী".equals(first)
             ||"সুমিলি".equals(first)||"সৌমিল".equals(first)
@@ -252,6 +298,15 @@ public final class SoumiliVoiceService extends Service {
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}
     private void say(String text){
         if(!running)return;
+        boolean desiredMithi=shouldUseMithiEngine();
+        if(desiredMithi!=usingMithiEngine){
+            pendingSpeech=text;
+            speaking=true;
+            if(tts!=null){try{tts.stop();tts.shutdown();}catch(Exception ignored){}}
+            tts=null;ttsReady=false;
+            initTts();
+            return;
+        }
         if(speechRecognizer!=null){try{speechRecognizer.cancel();}catch(Exception ignored){}}
         if(!ttsReady||tts==null){
             pendingSpeech=text;

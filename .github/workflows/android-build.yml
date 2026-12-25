@@ -2,7 +2,7 @@ name: Build Soumili AI APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/mithi-offline-tts-evaluation" ]
   workflow_dispatch:
 
 permissions:

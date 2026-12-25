@@ -51,6 +51,9 @@ public class MainActivity extends Activity {
         ai = new AiAssistant(this);
         buildScreen();
         initTts();
+        if (getPreferences(0).getBoolean("voice_enabled", false)) {
+            startVoiceService();
+        }
     }
 
     private int dp(float value) {

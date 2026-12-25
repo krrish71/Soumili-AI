@@ -215,7 +215,7 @@ public final class SoumiliVoiceService extends Service {
             if(isWakeWord(first)){
                 activated=true;
                 String remainder=raw==null?"":raw.trim().replaceFirst(
-                    "(?iu)^(?:সৌমিলি|সৌমিলী|সুমিলি|সৌমিল|soumili|soumi|soomili)(?:\\s+|[,।.!?]+\\s*|$)",""
+                    "(?iu)^(?:সৌমিলি|সৌমিলী|সুমিলি|সৌমিল|সৃজা|সিজা|শিজা|শ্রীজা|সেজা|soumili|soumi|soomili|srija|shrija|seja|sija)(?:\\s+|[,।.!?]+\\s*|$)",""
                 ).trim();
                 if(remainder.isEmpty())say("হ্যাঁ, বলো। আমি শুনছি।");
                 else command(remainder);
@@ -246,7 +246,10 @@ public final class SoumiliVoiceService extends Service {
     private boolean isWakeWord(String first){
         return "সৌমিলি".equals(first)||"সৌমিলী".equals(first)
             ||"সুমিলি".equals(first)||"সৌমিল".equals(first)
-            ||"soumili".equals(first)||"soumi".equals(first)||"soomili".equals(first);
+            ||"সৃজা".equals(first)||"সিজা".equals(first)||"শিজা".equals(first)
+            ||"শ্রীজা".equals(first)||"সেজা".equals(first)
+            ||"soumili".equals(first)||"soumi".equals(first)||"soomili".equals(first)
+            ||"srija".equals(first)||"shrija".equals(first)||"seja".equals(first)||"sija".equals(first);
     }
     private boolean has(String s,String... terms){for(String t:terms)if(s.contains(t.toLowerCase(Locale.ROOT)))return true;return false;}
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}

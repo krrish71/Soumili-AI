@@ -4,6 +4,9 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.media.AudioManager;
 import android.os.*;
 import android.speech.tts.*;
@@ -109,7 +112,10 @@ public final class SoumiliVoiceService extends Service {
                     if(name.contains("female")||name.contains("woman")||name.contains("fem")
                             ||name.contains("aisha")||name.contains("heera")
                             ||name.contains("priya"))score+=100;
-                    if(!voice.isNetworkConnectionRequired())score+=10;
+                    // Prefer a network voice when internet is available; prefer a local voice offline.
+                    // If the preferred type is unavailable, the highest-scoring Bengali voice remains the fallback.
+                    boolean preferNetwork=isNetworkAvailable();
+                    if(voice.isNetworkConnectionRequired()==preferNetwork)score+=20;
                     if(voice.getQuality()==Voice.QUALITY_VERY_HIGH)score+=5;
                     if(score>bestScore){best=voice;bestScore=score;}
                 }
@@ -242,6 +248,17 @@ public final class SoumiliVoiceService extends Service {
         if(open&&has(n,"ফোন","ডায়ালার","ডায়ালার","dialer")){try{startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));say("ফোন খুলছি।");}catch(Exception e){say("ফোনের ডায়ালার খোলা যায়নি।");}return;}
         if(open&&has(n,"কন্টাক্ট","contact")){try{Intent i=new Intent(Intent.ACTION_PICK,Uri.parse("content://contacts/people")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say("কন্টাক্ট খুলছি।");}catch(Exception e){say("কন্টাক্ট খোলা যায়নি।");}return;}
         busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){String detail=e.getMessage();ans=(detail==null||detail.trim().isEmpty())?"AI সংযোগে সমস্যা হয়েছে।":"AI সংযোগে সমস্যা: "+detail;}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
+    }
+    private boolean isNetworkAvailable(){
+        try{
+            ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            if(cm==null)return false;
+            Network active=cm.getActiveNetwork();
+            if(active==null)return false;
+            NetworkCapabilities caps=cm.getNetworkCapabilities(active);
+            return caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    &&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        }catch(Exception ignored){return false;}
     }
     private boolean isWakeWord(String first){
         return "সৌমিলি".equals(first)||"সৌমিলী".equals(first)

@@ -28,6 +28,15 @@ public final class AiAssistant {
 
     public ApiKeyStore getKeyStore() { return keys; }
 
+    /** Voice conversations always use Gemini, regardless of the selected text-chat provider. */
+    public synchronized String askGeminiOnly(String question) throws Exception {
+        String apiKey = keys.getKey("gemini");
+        if (apiKey.isEmpty()) {
+            throw new Exception("Gemini API Key যুক্ত করা হয়নি। AI সেটিংস থেকে Gemini Key যুক্ত করুন।");
+        }
+        return askGemini(question, apiKey);
+    }
+
     public synchronized String ask(String question) throws Exception {
         String provider = keys.getActiveProvider();
         String apiKey = keys.getKey(provider);

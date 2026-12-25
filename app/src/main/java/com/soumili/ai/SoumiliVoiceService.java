@@ -8,6 +8,9 @@ import android.os.*;
 import android.media.*;
 import java.io.*;
 import android.speech.tts.*;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognizerIntent;
+import android.speech.RecognitionListener;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -16,7 +19,7 @@ public final class SoumiliVoiceService extends Service {
     private static final String CHANNEL="soumili_voice";
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private AudioRecord recorder; private volatile boolean audioLoop=false; private Thread audioThread; private MediaPlayer mediaPlayer; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
+    private AudioRecord recorder; private volatile boolean audioLoop=false; private Thread audioThread; private SpeechRecognizer speechRecognizer; private MediaPlayer mediaPlayer; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
     private boolean running=false, speaking=false, busy=false, ttsReady=false, sleeping=false, stopping=false;
 
     @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
@@ -56,54 +59,48 @@ public final class SoumiliVoiceService extends Service {
         }});
     }
     private void listen(){
-        if(!running||speaking||busy||audioLoop)return;
+        if(!running||speaking||busy||stopping)return;
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){say("মাইক্রোফোনের অনুমতি প্রয়োজন।");return;}
         try{
-            int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
-            int size=Math.max(min,8192);
-            recorder=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
-                AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,size);
-            if(recorder.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException("AudioRecord init failed");
-            audioLoop=true;
-            recorder.startRecording();
-            audioThread=new Thread(()->captureUtterance(recorder),"SoumiliGeminiAudio");
-            audioThread.start();
-        }catch(Exception e){audioLoop=false;releaseRecorder();h.postDelayed(()->listen(),1200);}
-    }
-
-    private void captureUtterance(AudioRecord active){
-        ByteArrayOutputStream pcm=new ByteArrayOutputStream();
-        byte[] buffer=new byte[2048];
-        boolean speech=false;
-        long lastVoice=0, started=System.currentTimeMillis();
-        try{
-            while(running&&audioLoop&&active==recorder){
-                int count=active.read(buffer,0,buffer.length);
-                if(count<=0)continue;
-                double sum=0;int samples=count/2;
-                for(int i=0;i<samples;i++){
-                    int lo=buffer[i*2]&0xff, hi=buffer[i*2+1];
-                    short sample=(short)((hi<<8)|lo);
-                    sum+=(double)sample*sample;
-                }
-                double rms=samples==0?0:Math.sqrt(sum/samples)/32768.0;
-                long now=System.currentTimeMillis();
-                if(rms>0.009){speech=true;lastVoice=now;}
-                if(speech)pcm.write(buffer,0,count);
-                if(speech&&now-lastVoice>1100)break;
-                if(now-started>14000)break;
+            if(!SpeechRecognizer.isRecognitionAvailable(this)){
+                say("ফোনে Speech Recognition সেবা পাওয়া যাচ্ছে না।");
+                return;
             }
-        }catch(Exception ignored){}
-        finally{
-            audioLoop=false;
-            try{active.stop();}catch(Exception ignored){}
-            try{active.release();}catch(Exception ignored){}
-            if(recorder==active)recorder=null;
-            byte[] raw=pcm.toByteArray();
-            if(running){
-                if(speech&&raw.length>6000)processRecordedAudio(toWav(raw));
-                else h.postDelayed(()->listen(),250);
+            if(speechRecognizer==null){
+                speechRecognizer=SpeechRecognizer.createSpeechRecognizer(getApplicationContext());
+                speechRecognizer.setRecognitionListener(new RecognitionListener(){
+                    @Override public void onReadyForSpeech(android.os.Bundle params){}
+                    @Override public void onBeginningOfSpeech(){}
+                    @Override public void onRmsChanged(float rmsdB){}
+                    @Override public void onBufferReceived(byte[] buffer){}
+                    @Override public void onEndOfSpeech(){}
+                    @Override public void onError(int error){
+                        if(!running||stopping)return;
+                        h.postDelayed(()->listen(), error==SpeechRecognizer.ERROR_NO_MATCH?250:450);
+                    }
+                    @Override public void onResults(android.os.Bundle results){
+                        if(!running||stopping)return;
+                        ArrayList<String> matches=results==null?null:results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        String heard=(matches==null||matches.isEmpty())?"":matches.get(0).trim();
+                        if(!heard.isEmpty())command(heard);
+                        else h.postDelayed(()->listen(),250);
+                    }
+                    @Override public void onPartialResults(android.os.Bundle partialResults){}
+                    @Override public void onEvent(int eventType,android.os.Bundle params){}
+                });
             }
+            Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"bn-BD");
+            intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE,true);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1000);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,700);
+            speechRecognizer.startListening(intent);
+        }catch(Exception e){
+            h.postDelayed(()->listen(),700);
         }
     }
 
@@ -207,11 +204,12 @@ public final class SoumiliVoiceService extends Service {
     private void stopVoice(){
         running=false;h.removeCallbacksAndMessages(null);
         releaseRecorder();
+        if(speechRecognizer!=null){try{speechRecognizer.cancel();speechRecognizer.destroy();}catch(Exception ignored){}speechRecognizer=null;}
         if(mediaPlayer!=null){try{mediaPlayer.stop();}catch(Exception ignored){}mediaPlayer.release();mediaPlayer=null;}
         if(tts!=null)try{tts.stop();}catch(Exception ignored){}
         if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}lock=null;
         stopForeground(true);stopSelf();
     }
-    @Override public void onDestroy(){running=false;h.removeCallbacksAndMessages(null);releaseRecorder();if(mediaPlayer!=null){try{mediaPlayer.stop();}catch(Exception ignored){}mediaPlayer.release();mediaPlayer=null;}if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}if(tts!=null){tts.stop();tts.shutdown();}worker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){running=false;h.removeCallbacksAndMessages(null);releaseRecorder();if(speechRecognizer!=null){try{speechRecognizer.cancel();speechRecognizer.destroy();}catch(Exception ignored){}speechRecognizer=null;}if(mediaPlayer!=null){try{mediaPlayer.stop();}catch(Exception ignored){}mediaPlayer.release();mediaPlayer=null;}if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}if(tts!=null){tts.stop();tts.shutdown();}worker.shutdownNow();super.onDestroy();}
     @Override public IBinder onBind(Intent i){return null;}
 }

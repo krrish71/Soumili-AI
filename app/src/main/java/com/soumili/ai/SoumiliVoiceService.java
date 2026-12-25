@@ -94,9 +94,9 @@ public final class SoumiliVoiceService extends Service {
             if(running){
                 if(pendingSpeech!=null){
                     String queued=pendingSpeech;pendingSpeech=null;
-                    speak(queued);
+                    say(queued);
                 }else{
-                    speak("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
+                    say("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
                 }
             }
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){

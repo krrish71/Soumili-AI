@@ -166,14 +166,15 @@ public final class SoumiliVoiceService extends Service {
                     @Override public void onError(int error){
                         if(!running||stopping||speaking||busy)return;
                         h.removeCallbacks(restartRecognition);
-                        h.postDelayed(restartRecognition, error==SpeechRecognizer.ERROR_RECOGNIZER_BUSY?900:350);
+                        // Give the recognizer a little recovery time; do not rapidly reopen the mic on ambient-noise errors.
+                        h.postDelayed(restartRecognition, error==SpeechRecognizer.ERROR_RECOGNIZER_BUSY?1200:700);
                     }
                     @Override public void onResults(Bundle results){
                         if(!running||stopping)return;
                         ArrayList<String> matches=results==null?null:results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                         String spoken=(matches==null||matches.isEmpty())?"":matches.get(0);
                         if(!spoken.trim().isEmpty())command(spoken.trim());
-                        else h.postDelayed(restartRecognition,200);
+                        else h.postDelayed(restartRecognition,500);
                     }
                     @Override public void onPartialResults(Bundle partialResults){}
                     @Override public void onEvent(int eventType,Bundle params){}
@@ -204,19 +205,30 @@ public final class SoumiliVoiceService extends Service {
 
     private void command(String raw){
         String n=raw==null?"":raw.toLowerCase(Locale.ROOT).replaceAll("[\\p{Punct}\\s]+"," ").trim();
-        if(n.isEmpty()){h.postDelayed(restartRecognition,250);return;}
+        if(n.isEmpty()){h.postDelayed(restartRecognition,500);return;}
+
+        // While idle, accept ONLY a wake word as the first recognized word.
+        // This prevents ordinary background speech that merely contains a similar
+        // syllable from activating the assistant or triggering any command.
+        if(!activated){
+            String first=n.split("\\s+",2)[0];
+            if(isWakeWord(first)){
+                activated=true;
+                String remainder=raw==null?"":raw.trim().replaceFirst(
+                    "(?iu)^(?:সৌমিলি|সৌমিলী|সুমিলি|সৌমিল|soumili|soumi|soomili)(?:\\s+|[,।.!?]+\\s*|$)",""
+                ).trim();
+                if(remainder.isEmpty())say("হ্যাঁ, বলো। আমি শুনছি।");
+                else command(remainder);
+            }else{
+                // Stay silent on all non-wake speech and avoid rapid recognizer restarts.
+                h.postDelayed(restartRecognition,700);
+            }
+            return;
+        }
+
         if(has(n,"bye soumili","বাই সৌমিলি","বিদায় সৌমিলি","বিদায় সৌমিলি","সৌমিলি বন্ধ কর","পুরোপুরি বন্ধ")){sayStop("ঠিক আছে। সৌমিলি সম্পূর্ণ বন্ধ হচ্ছে।");return;}
         if(has(n,"bye","বাই","ঘুমাও","শোনা বন্ধ কর")){
             activated=false;say("ঠিক আছে। আবার সৌমিলি বলে ডাকলে শুনব।");return;
-        }
-        if(!activated){
-            if(has(n,"সৌমিলি","সৌমিলী","সুমিলি","সৌমিল","soumili","soumi","soomili")){
-                activated=true;
-                String remainder=raw.replaceFirst("(?i)সৌমিলি|সৌমিলী|সুমিলি|সৌমিল|soumili|soumi|soomili","").trim();
-                if(remainder.isEmpty())say("হ্যাঁ, বলো। আমি শুনছি।");
-                else command(remainder);
-            }else h.postDelayed(restartRecognition,250);
-            return;
         }
         if(has(n,"বিকাশ","নগদ","রকেট","ব্যাংক","bank","bkash","nagad","rocket","otp","ওটিপি","পিন","পাসওয়ার্ড","পাসওয়ার্ড","password")){say("নিরাপত্তার জন্য আর্থিক অ্যাপ, লেনদেন, OTP, PIN বা পাসওয়ার্ডে আমি কাজ করি না।");return;}
         if(has(n,"বন্ধ কর","বন্ধ করো","close app","close this app","বের হও","বেরিয়ে যাও","বেরিয়ে যাও")){
@@ -230,6 +242,11 @@ public final class SoumiliVoiceService extends Service {
         if(open&&has(n,"ফোন","ডায়ালার","ডায়ালার","dialer")){try{startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));say("ফোন খুলছি।");}catch(Exception e){say("ফোনের ডায়ালার খোলা যায়নি।");}return;}
         if(open&&has(n,"কন্টাক্ট","contact")){try{Intent i=new Intent(Intent.ACTION_PICK,Uri.parse("content://contacts/people")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say("কন্টাক্ট খুলছি।");}catch(Exception e){say("কন্টাক্ট খোলা যায়নি।");}return;}
         busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){ans="দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। AI সেটিংস পরীক্ষা করো।";}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
+    }
+    private boolean isWakeWord(String first){
+        return "সৌমিলি".equals(first)||"সৌমিলী".equals(first)
+            ||"সুমিলি".equals(first)||"সৌমিল".equals(first)
+            ||"soumili".equals(first)||"soumi".equals(first)||"soomili".equals(first);
     }
     private boolean has(String s,String... terms){for(String t:terms)if(s.contains(t.toLowerCase(Locale.ROOT)))return true;return false;}
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}

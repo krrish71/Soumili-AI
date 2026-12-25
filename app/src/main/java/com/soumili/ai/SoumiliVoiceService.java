@@ -88,7 +88,7 @@ public final class SoumiliVoiceService extends Service {
                 }
                 double rms=samples==0?0:Math.sqrt(sum/samples)/32768.0;
                 long now=System.currentTimeMillis();
-                if(rms>0.018){speech=true;lastVoice=now;}
+                if(rms>0.009){speech=true;lastVoice=now;}
                 if(speech)pcm.write(buffer,0,count);
                 if(speech&&now-lastVoice>1100)break;
                 if(now-started>14000)break;

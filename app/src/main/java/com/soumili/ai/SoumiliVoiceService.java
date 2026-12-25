@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.*;
 import android.media.*;
 import java.io.*;
+import java.io.ByteArrayOutputStream;
 import android.speech.tts.*;
 import android.speech.SpeechRecognizer;
 import android.speech.RecognizerIntent;
@@ -82,48 +83,80 @@ public final class SoumiliVoiceService extends Service {
         });
     }
     private void listen(){
-        if(!running||speaking||busy||stopping)return;
-        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){say("মাইক্রোফোনের অনুমতি প্রয়োজন।");return;}
+        if(!running||speaking||busy||stopping||recorder!=null)return;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            say("মাইক্রোফোনের অনুমতি প্রয়োজন।");return;
+        }
+        startGeminiCapture();
+    }
+
+    /** Capture one short utterance locally, then send it to Gemini 3.5 Transcribe. */
+    private void startGeminiCapture(){
+        final int sampleRate=16000;
+        final int min=AudioRecord.getMinBufferSize(sampleRate,
+            android.media.AudioFormat.CHANNEL_IN_MONO,
+            android.media.AudioFormat.ENCODING_PCM_16BIT);
+        if(min<=0){h.postDelayed(()->listen(),700);return;}
+        final int bufferSize=Math.max(min,6400);
         try{
-            if(!SpeechRecognizer.isRecognitionAvailable(this)){
-                say("ফোনে Speech Recognition সেবা পাওয়া যাচ্ছে না।");
-                return;
-            }
-            if(speechRecognizer==null){
-                speechRecognizer=SpeechRecognizer.createSpeechRecognizer(getApplicationContext());
-                speechRecognizer.setRecognitionListener(new RecognitionListener(){
-                    @Override public void onReadyForSpeech(android.os.Bundle params){}
-                    @Override public void onBeginningOfSpeech(){}
-                    @Override public void onRmsChanged(float rmsdB){}
-                    @Override public void onBufferReceived(byte[] buffer){}
-                    @Override public void onEndOfSpeech(){}
-                    @Override public void onError(int error){
-                        if(!running||stopping)return;
-                        h.postDelayed(()->listen(), error==SpeechRecognizer.ERROR_NO_MATCH?250:450);
+            final AudioRecord ar=new AudioRecord(
+                android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                sampleRate,android.media.AudioFormat.CHANNEL_IN_MONO,
+                android.media.AudioFormat.ENCODING_PCM_16BIT,bufferSize);
+            if(ar.getState()!=AudioRecord.STATE_INITIALIZED){ar.release();h.postDelayed(()->listen(),700);return;}
+            recorder=ar;audioLoop=true;
+            audioThread=new Thread(()->{
+                ByteArrayOutputStream captured=new ByteArrayOutputStream();
+                byte[] frame=new byte[3200]; // 100 ms at 16 kHz, mono, 16-bit
+                ArrayDeque<byte[]> preRoll=new ArrayDeque<>();
+                boolean detected=false;int speechFrames=0;long lastVoice=0;long started=System.currentTimeMillis();
+                try{
+                    ar.startRecording();
+                    while(audioLoop&&running&&!stopping){
+                        int count=ar.read(frame,0,frame.length);
+                        if(count<=0)continue;
+                        byte[] chunk=Arrays.copyOf(frame,count);
+                        long energy=0;int samples=count/2;
+                        for(int i=0;i<samples;i++){
+                            int lo=chunk[i*2]&0xff,hi=chunk[i*2+1];
+                            short v=(short)((hi<<8)|lo);energy+=(long)v*v;
+                        }
+                        double rms=samples==0?0:Math.sqrt((double)energy/samples);
+                        if(!detected){
+                            preRoll.addLast(chunk);
+                            while(preRoll.size()>3)preRoll.removeFirst();
+                            if(rms>520){speechFrames++;}else speechFrames=0;
+                            if(speechFrames>=2){
+                                detected=true;lastVoice=System.currentTimeMillis();
+                                for(byte[] p:preRoll)captured.write(p,0,p.length);
+                                preRoll.clear();
+                            }
+                        }else{
+                            captured.write(chunk,0,chunk.length);
+                            if(rms>430)lastVoice=System.currentTimeMillis();
+                            long now=System.currentTimeMillis();
+                            if(now-lastVoice>950)break;
+                        }
+                        if(detected&&System.currentTimeMillis()-started>18000)break;
+                        if(!detected&&System.currentTimeMillis()-started>4500)break;
                     }
-                    @Override public void onResults(android.os.Bundle results){
-                        if(!running||stopping)return;
-                        ArrayList<String> matches=results==null?null:results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        String heard=(matches==null||matches.isEmpty())?"":matches.get(0).trim();
-                        if(!heard.isEmpty())command(heard);
-                        else h.postDelayed(()->listen(),250);
-                    }
-                    @Override public void onPartialResults(android.os.Bundle partialResults){}
-                    @Override public void onEvent(int eventType,android.os.Bundle params){}
+                }catch(Exception ignored){
+                }finally{
+                    try{ar.stop();}catch(Exception ignored){}
+                    try{ar.release();}catch(Exception ignored){}
+                    if(recorder==ar)recorder=null;
+                    audioLoop=false;
+                }
+                byte[] pcm=captured.toByteArray();
+                h.post(()->{
+                    if(!running||stopping)return;
+                    if(detected&&pcm.length>5000)processRecordedAudio(toWav(pcm));
+                    else h.postDelayed(()->listen(),250);
                 });
-            }
-            Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"bn-BD");
-            intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE,true);
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1000);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,700);
-            speechRecognizer.startListening(intent);
+            },"Soumili-Gemini-STT");
+            audioThread.start();
         }catch(Exception e){
-            h.postDelayed(()->listen(),700);
+            recorder=null;audioLoop=false;h.postDelayed(()->listen(),800);
         }
     }
 

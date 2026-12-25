@@ -159,9 +159,9 @@ public class MainActivity extends Activity {
             if (!power.isChecked()) power.setChecked(true);
             else startVoiceService();
         });
-        // Long-press the microphone to open local AI/model settings without adding home-screen text.
+        // Long-press the microphone to copy the latest diagnostic code.
         microphone.setOnLongClickListener(v -> {
-            showAiSettings();
+            showDiagnostics();
             return true;
         });
 
@@ -464,26 +464,19 @@ public class MainActivity extends Activity {
             openDialer("");
             return;
         }
-        answerWithLocalLlm(raw);
+        answerWithOnlineLlm(raw);
     }
 
 
-    private void showAiSettings() {
-        boolean ready = ModelManager.isModelReady(this);
-        String message = ready
-            ? "Qwen3 1.7B মডেল ফোনে আছে। Soumili এখন ইন্টারনেট বা API Key ছাড়াই উত্তর তৈরি করতে পারবে।"
-            : "Soumili-কে অফলাইনে চালাতে প্রথমবার প্রায় ১.২ GB Qwen3 মডেল ডাউনলোড করতে হবে। এরপর প্রশ্নের উত্তর ফোনেই তৈরি হবে।";
+    private void showDiagnostics() {
         String lastError = getSharedPreferences("soumili_diagnostics", MODE_PRIVATE)
             .getString("last_error", "");
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
-            .setTitle("Soumili Local AI")
-            .setMessage(message + (lastError == null || lastError.trim().isEmpty()
-                ? "\\n\\nসর্বশেষ কোনো ত্রুটি কোড সংরক্ষিত নেই।"
-                : "\\n\\nসর্বশেষ ত্রুটি কোড:\\n" + lastError))
+            .setTitle("Soumili AI")
+            .setMessage(lastError == null || lastError.trim().isEmpty()
+                ? "সৌমিলি অনলাইন Workers AI ব্যবহার করে। কোনো ত্রুটি কোড সংরক্ষিত নেই।"
+                : "সর্বশেষ ত্রুটি কোড:\\n" + lastError)
             .setNegativeButton("বন্ধ", null);
-        if (!ready) {
-            dialog.setNeutralButton("মডেল ডাউনলোড", (d, which) -> startModelDownload());
-        }
         if (lastError != null && !lastError.trim().isEmpty()) {
             dialog.setPositiveButton("ত্রুটি কোড কপি", (d, which) -> {
                 ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -496,43 +489,8 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void startModelDownload() {
-        try {
-            long id = ModelManager.startDownload(this);
-            if (id == -1L || ModelManager.isModelReady(this)) {
-                status.setText("Qwen3 মডেল প্রস্তুত।");
-                return;
-            }
-            status.setText(ModelManager.statusText(this));
-            android.os.Handler handler = new android.os.Handler(getMainLooper());
-            Runnable monitor = new Runnable() {
-                @Override public void run() {
-                    if (isFinishing()) return;
-                    int state = ModelManager.getStatus(MainActivity.this);
-                    status.setText(ModelManager.statusText(MainActivity.this));
-                    if (state == android.app.DownloadManager.STATUS_PENDING ||
-                        state == android.app.DownloadManager.STATUS_RUNNING ||
-                        state == android.app.DownloadManager.STATUS_PAUSED) {
-                        handler.postDelayed(this, 1800);
-                    } else if (state == android.app.DownloadManager.STATUS_SUCCESSFUL &&
-                        ModelManager.isModelReady(MainActivity.this)) {
-                        status.setText("Qwen3 মডেল ডাউনলোড সম্পন্ন। এখন অফলাইনে প্রশ্ন করতে পারবে।");
-                        speak("অফলাইন AI মডেল প্রস্তুত। এখন আমাকে প্রশ্ন করতে পারো।");
-                    } else if (state == android.app.DownloadManager.STATUS_FAILED) {
-                        status.setText("মডেল ডাউনলোড ব্যর্থ। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
-                    }
-                }
-            };
-            handler.postDelayed(monitor, 1000);
-        } catch (Exception e) {
-            status.setText("মডেল ডাউনলোড শুরু হয়নি: " + e.getMessage());
-        }
-    }
-
-    private void answerWithLocalLlm(String question) {
-        status.setText(ModelManager.isModelReady(this)
-            ? "Soumili লোকাল LLM দিয়ে ভাবছে…"
-            : "প্রথমে অফলাইন AI মডেল ডাউনলোড করতে হবে।");
+    private void answerWithOnlineLlm(String question) {
+        status.setText("ইন্টারনেটে সৌমিলি উত্তর খুঁজছে…");
         aiExecutor.execute(() -> {
             try {
                 String answer = ai.ask(question);
@@ -540,12 +498,17 @@ public class MainActivity extends Activity {
                     if (!isFinishing()) speak(answer);
                 });
             } catch (Exception e) {
-                String message = e.getMessage() == null ? "লোকাল AI চালু করা যায়নি।" : e.getMessage();
+                String message = e.getMessage() == null ? "অনলাইন AI সংযোগে সমস্যা হয়েছে।" : e.getMessage();
+                if (message.length() > 220) message = message.substring(0, 220);
+                getSharedPreferences("soumili_diagnostics", MODE_PRIVATE)
+                    .edit().putString("last_error", message)
+                    .putLong("last_error_time", System.currentTimeMillis()).apply();
+                String errorMessage = message;
                 runOnUiThread(() -> {
                     if (!isFinishing()) {
-                        status.setText(message);
+                        status.setText(errorMessage);
                         if (ttsReady && tts != null) {
-                            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
+                            tts.speak(errorMessage, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
                         }
                     }
                 });

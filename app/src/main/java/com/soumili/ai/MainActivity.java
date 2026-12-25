@@ -157,6 +157,11 @@ public class MainActivity extends Activity {
             if (!power.isChecked()) power.setChecked(true);
             else startVoiceService();
         });
+        // Long-press the microphone to open local AI/model settings without adding home-screen text.
+        microphone.setOnLongClickListener(v -> {
+            showAiSettings();
+            return true;
+        });
 
         power.setOnCheckedChangeListener((button, checked) -> {
             getPreferences(0).edit().putBoolean("voice_enabled", checked).apply();

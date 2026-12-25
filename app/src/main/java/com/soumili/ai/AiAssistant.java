@@ -15,7 +15,7 @@ import java.util.Map;
 
 /** Direct Gemini and OpenAI API client. Each provider uses the key saved on this device. */
 public final class AiAssistant {
-    private static final String GEMINI_MODEL = "gemini-helium";
+    private static final String GEMINI_MODEL = "gemini-2.5-flash";
     private static final String OPENAI_MODEL = "gpt-4.1-mini";
     private final ApiKeyStore keys;
     private final Map<String, JSONArray> histories = new HashMap<>();

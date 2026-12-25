@@ -1,6 +1,7 @@
 package com.soumili.ai;
 
 import android.content.Context;
+import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.BufferedReader;
@@ -37,6 +38,77 @@ public final class AiAssistant {
         }
         if ("openai".equals(provider)) return askOpenAi(question, apiKey);
         return askGemini(question, apiKey);
+    }
+
+    /** Transcribes a WAV utterance with Gemini Helium. */
+    public String transcribeAudio(byte[] wavAudio) throws Exception {
+        String apiKey = keys.getKey("gemini");
+        if (apiKey.isEmpty()) throw new Exception("Gemini API Key যুক্ত করা হয়নি।");
+        if (wavAudio == null || wavAudio.length < 1000) throw new Exception("অডিও রেকর্ড পাওয়া যায়নি।");
+        JSONObject audio = new JSONObject()
+            .put("mimeType", "audio/wav")
+            .put("data", Base64.encodeToString(wavAudio, Base64.NO_WRAP));
+        JSONArray parts = new JSONArray()
+            .put(new JSONObject().put("text",
+                "এই অডিওতে যা বলা হয়েছে তা হুবহু বাংলা বা মূল ভাষায় লিখে দাও। কোনো ব্যাখ্যা, উত্তর, অনুবাদ, ভূমিকা বা অতিরিক্ত শব্দ যোগ করবে না। অস্পষ্ট হলে অনুমান করে বাক্য বানাবে না।"))
+            .put(new JSONObject().put("inlineData", audio));
+        JSONObject body = new JSONObject()
+            .put("contents", new JSONArray().put(new JSONObject()
+                .put("role", "user").put("parts", parts)))
+            .put("generationConfig", new JSONObject().put("temperature", 0.1)
+                .put("maxOutputTokens", 256));
+        JSONObject response = post(
+            "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent",
+            body, "x-goog-api-key", apiKey);
+        String transcript = extractText(response);
+        if (transcript.isEmpty()) throw new Exception("Gemini Helium অডিও থেকে কথা শনাক্ত করতে পারেনি।");
+        return transcript.trim();
+    }
+
+    /** Synthesizes Bengali speech with Gemini TTS. */
+    public byte[] synthesizeSpeech(String text) throws Exception {
+        String apiKey = keys.getKey("gemini");
+        if (apiKey.isEmpty()) throw new Exception("Gemini API Key যুক্ত করা হয়নি।");
+        JSONObject body = new JSONObject()
+            .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
+                .put("parts", new JSONArray().put(new JSONObject().put("text",
+                    "Speak naturally in Bengali with a warm, friendly feminine voice. Text: " + text)))))
+            .put("generationConfig", new JSONObject()
+                .put("responseModalities", new JSONArray().put("AUDIO"))
+                .put("speechConfig", new JSONObject().put("voiceConfig",
+                    new JSONObject().put("prebuiltVoiceConfig",
+                        new JSONObject().put("voiceName", "Kore")))));
+        JSONObject response = post(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+            body, "x-goog-api-key", apiKey);
+        JSONArray candidates = response.optJSONArray("candidates");
+        if (candidates != null && candidates.length() > 0) {
+            JSONObject content = candidates.optJSONObject(0).optJSONObject("content");
+            JSONArray parts = content == null ? null : content.optJSONArray("parts");
+            if (parts != null) for (int i = 0; i < parts.length(); i++) {
+                JSONObject inline = parts.optJSONObject(i);
+                JSONObject data = inline == null ? null : inline.optJSONObject("inlineData");
+                if (data != null) {
+                    String encoded = data.optString("data", "");
+                    if (!encoded.isEmpty()) return Base64.decode(encoded, Base64.DEFAULT);
+                }
+            }
+        }
+        throw new Exception("Gemini TTS অডিও তৈরি করতে পারেনি।");
+    }
+
+    private String extractText(JSONObject response) {
+        JSONArray candidates = response.optJSONArray("candidates");
+        if (candidates == null || candidates.length() == 0) return "";
+        JSONObject candidate = candidates.optJSONObject(0);
+        JSONObject content = candidate == null ? null : candidate.optJSONObject("content");
+        JSONArray parts = content == null ? null : content.optJSONArray("parts");
+        StringBuilder out = new StringBuilder();
+        if (parts != null) for (int i = 0; i < parts.length(); i++) {
+            JSONObject part = parts.optJSONObject(i);
+            if (part != null) out.append(part.optString("text", ""));
+        }
+        return out.toString().trim();
     }
 
     private String askGemini(String question, String apiKey) throws Exception {

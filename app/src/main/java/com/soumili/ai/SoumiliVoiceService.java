@@ -48,15 +48,38 @@ public final class SoumiliVoiceService extends Service {
         return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("সৌমিলি শুনছে").setContentText("অন্য অ্যাপ ব্যবহার করলেও ভয়েস কমান্ড শুনবে").setContentIntent(op).setOngoing(true).addAction(android.R.drawable.ic_media_pause,"শোনা বন্ধ",p).build();
     }
     private void initTts(){
-        tts=new TextToSpeech(this,r->{if(r==TextToSpeech.SUCCESS&&tts!=null){
-            int v=tts.setLanguage(new Locale("bn","BD"));if(v==TextToSpeech.LANG_MISSING_DATA||v==TextToSpeech.LANG_NOT_SUPPORTED)v=tts.setLanguage(new Locale("bn","IN"));
-            ttsReady=v!=TextToSpeech.LANG_MISSING_DATA&&v!=TextToSpeech.LANG_NOT_SUPPORTED;tts.setSpeechRate(.9f);tts.setPitch(1.08f);
+        tts=new TextToSpeech(this,r->{
+            if(r!=TextToSpeech.SUCCESS||tts==null)return;
+            int status=tts.setLanguage(Locale.forLanguageTag("bn-BD"));
+            if(status==TextToSpeech.LANG_MISSING_DATA||status==TextToSpeech.LANG_NOT_SUPPORTED)
+                status=tts.setLanguage(Locale.forLanguageTag("bn-IN"));
+            ttsReady=status!=TextToSpeech.LANG_MISSING_DATA&&status!=TextToSpeech.LANG_NOT_SUPPORTED;
+            // Prefer a Bengali (Bangladesh) female-sounding voice; fall back to Bengali (India).
+            try{
+                Set<Voice> voices=tts.getVoices();
+                Voice best=null;int bestScore=Integer.MIN_VALUE;
+                if(voices!=null)for(Voice voice:voices){
+                    Locale locale=voice.getLocale();
+                    if(locale==null||!"bn".equalsIgnoreCase(locale.getLanguage()))continue;
+                    String name=voice.getName()==null?"":voice.getName().toLowerCase(Locale.ROOT);
+                    int score=0;
+                    if("BD".equalsIgnoreCase(locale.getCountry()))score+=100;
+                    else if("IN".equalsIgnoreCase(locale.getCountry()))score+=70;
+                    if(name.contains("female")||name.contains("woman")||name.contains("nabanita"))score+=40;
+                    if(!voice.isNetworkConnectionRequired())score+=5;
+                    if(score>bestScore){best=voice;bestScore=score;}
+                }
+                if(best!=null){tts.setVoice(best);ttsReady=true;}
+            }catch(Exception ignored){}
+            // A slightly slower rate and brighter pitch approximate a warm Bengali female voice.
+            tts.setSpeechRate(0.88f);
+            tts.setPitch(1.10f);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 @Override public void onStart(String id){}
                 @Override public void onDone(String id){h.post(()->{speaking=false;if(running&&!busy&&!stopping)listen();});}
-                @Override public void onError(String id){h.post(()->{speaking=false;if(running&&!busy)listen();});}
+                @Override public void onError(String id){h.post(()->{speaking=false;if(running&&!busy&&!stopping)listen();});}
             });
-        }});
+        });
     }
     private void listen(){
         if(!running||speaking||busy||stopping)return;
@@ -169,20 +192,18 @@ public final class SoumiliVoiceService extends Service {
     private void say(String text){
         if(!running)return;
         speaking=true;
+        if(speechRecognizer!=null){try{speechRecognizer.cancel();}catch(Exception ignored){}}
         if(recorder!=null)releaseRecorder();
-        worker.execute(()->{
-            try{
-                byte[] wav=ai.synthesizeSpeech(text);
-                File file=new File(getCacheDir(),"soumili_reply.wav");
-                try(FileOutputStream out=new FileOutputStream(file)){out.write(wav);}
-                h.post(()->playGeminiAudio(file));
-            }catch(Exception e){
-                h.post(()->{
-                    if(ttsReady&&tts!=null)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_reply");
-                    else {speaking=false;if(running)h.postDelayed(()->listen(),500);}
-                });
+        if(ttsReady&&tts!=null){
+            int result=tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_reply");
+            if(result==TextToSpeech.ERROR){
+                speaking=false;
+                if(running)h.postDelayed(()->listen(),500);
             }
-        });
+        }else{
+            speaking=false;
+            if(running)h.postDelayed(()->listen(),700);
+        }
     }
     private void playGeminiAudio(File file){
         if(!running){speaking=false;return;}

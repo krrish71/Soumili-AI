@@ -5,7 +5,8 @@ import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.net.Uri;
 import android.os.*;
-import android.speech.*;
+import android.media.*;
+import java.io.*;
 import android.speech.tts.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -15,7 +16,7 @@ public final class SoumiliVoiceService extends Service {
     private static final String CHANNEL="soumili_voice";
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private SpeechRecognizer sr; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
+    private AudioRecord recorder; private volatile boolean audioLoop=false; private Thread audioThread; private MediaPlayer mediaPlayer; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
     private boolean running=false, speaking=false, busy=false, ttsReady=false, sleeping=false, stopping=false;
 
     @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
@@ -55,23 +56,92 @@ public final class SoumiliVoiceService extends Service {
         }});
     }
     private void listen(){
-        if(!running||speaking||busy)return;
-        if(!SpeechRecognizer.isRecognitionAvailable(this)){say("এই ফোনে Speech Recognition পাওয়া যাচ্ছে না।");return;}
+        if(!running||speaking||busy||audioLoop)return;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){say("মাইক্রোফোনের অনুমতি প্রয়োজন।");return;}
         try{
-            if(sr==null){sr=SpeechRecognizer.createSpeechRecognizer(this);sr.setRecognitionListener(new RecognitionListener(){
-                @Override public void onReadyForSpeech(Bundle b){}
-                @Override public void onBeginningOfSpeech(){}
-                @Override public void onRmsChanged(float v){}
-                @Override public void onBufferReceived(byte[] b){}
-                @Override public void onEndOfSpeech(){}
-                @Override public void onError(int e){if(running&&!speaking&&!busy)h.postDelayed(()->listen(),e==SpeechRecognizer.ERROR_RECOGNIZER_BUSY?900:500);}
-                @Override public void onResults(Bundle b){ArrayList<String> a=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(a!=null&&!a.isEmpty())command(a.get(0));else h.postDelayed(()->listen(),350);}
-                @Override public void onPartialResults(Bundle b){}
-                @Override public void onEvent(int e,Bundle b){}
-            });}
-            Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"bn-BD");i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);sr.startListening(i);
-        }catch(Exception e){h.postDelayed(()->listen(),900);}
+            int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
+            int size=Math.max(min,8192);
+            recorder=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
+                AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,size);
+            if(recorder.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException("AudioRecord init failed");
+            audioLoop=true;
+            recorder.startRecording();
+            audioThread=new Thread(()->captureUtterance(recorder),"SoumiliGeminiAudio");
+            audioThread.start();
+        }catch(Exception e){audioLoop=false;releaseRecorder();h.postDelayed(()->listen(),1200);}
     }
+
+    private void captureUtterance(AudioRecord active){
+        ByteArrayOutputStream pcm=new ByteArrayOutputStream();
+        byte[] buffer=new byte[2048];
+        boolean speech=false;
+        long lastVoice=0, started=System.currentTimeMillis();
+        try{
+            while(running&&audioLoop&&active==recorder){
+                int count=active.read(buffer,0,buffer.length);
+                if(count<=0)continue;
+                double sum=0;int samples=count/2;
+                for(int i=0;i<samples;i++){
+                    int lo=buffer[i*2]&0xff, hi=buffer[i*2+1];
+                    short sample=(short)((hi<<8)|lo);
+                    sum+=(double)sample*sample;
+                }
+                double rms=samples==0?0:Math.sqrt(sum/samples)/32768.0;
+                long now=System.currentTimeMillis();
+                if(rms>0.018){speech=true;lastVoice=now;}
+                if(speech)pcm.write(buffer,0,count);
+                if(speech&&now-lastVoice>1100)break;
+                if(now-started>14000)break;
+            }
+        }catch(Exception ignored){}
+        finally{
+            audioLoop=false;
+            try{active.stop();}catch(Exception ignored){}
+            try{active.release();}catch(Exception ignored){}
+            if(recorder==active)recorder=null;
+            byte[] raw=pcm.toByteArray();
+            if(running){
+                if(speech&&raw.length>6000)processRecordedAudio(toWav(raw));
+                else h.postDelayed(()->listen(),250);
+            }
+        }
+    }
+
+    private byte[] toWav(byte[] pcm){
+        int dataLength=pcm.length;
+        byte[] wav=new byte[44+dataLength];
+        wav[0]='R';wav[1]='I';wav[2]='F';wav[3]='F';
+        putInt(wav,4,36+dataLength);
+        wav[8]='W';wav[9]='A';wav[10]='V';wav[11]='E';
+        wav[12]='f';wav[13]='m';wav[14]='t';wav[15]=' ';
+        putInt(wav,16,16);putShort(wav,20,(short)1);putShort(wav,22,(short)1);
+        putInt(wav,24,16000);putInt(wav,28,32000);putShort(wav,32,(short)2);
+        putShort(wav,34,(short)16);wav[36]='d';wav[37]='a';wav[38]='t';wav[39]='a';
+        putInt(wav,40,dataLength);System.arraycopy(pcm,0,wav,44,dataLength);return wav;
+    }
+    private void putInt(byte[] b,int o,int v){b[o]=(byte)v;b[o+1]=(byte)(v>>8);b[o+2]=(byte)(v>>16);b[o+3]=(byte)(v>>24);}
+    private void putShort(byte[] b,int o,short v){b[o]=(byte)v;b[o+1]=(byte)(v>>8);}
+
+    private void processRecordedAudio(byte[] wav){
+        busy=true;
+        worker.execute(()->{
+            String transcript=null;String failure=null;
+            try{transcript=ai.transcribeAudio(wav);}catch(Exception e){failure=e.getMessage();}
+            String spoken=transcript;String error=failure;
+            h.post(()->{
+                busy=false;
+                if(!running)return;
+                if(spoken!=null&&!spoken.trim().isEmpty())command(spoken.trim());
+                else { if(error!=null&&!error.isEmpty())say("কথা শনাক্ত করা যায়নি। আবার বলো।"); else listen(); }
+            });
+        });
+    }
+
+    private void releaseRecorder(){
+        AudioRecord r=recorder;recorder=null;audioLoop=false;
+        if(r!=null){try{r.stop();}catch(Exception ignored){}try{r.release();}catch(Exception ignored){}}
+    }
+
     private void command(String raw){
         String n=raw==null?"":raw.toLowerCase(Locale.ROOT).replaceAll("[\\p{Punct}\\s]+"," ").trim();
         if(n.isEmpty()){h.postDelayed(()->listen(),300);return;}
@@ -99,15 +169,49 @@ public final class SoumiliVoiceService extends Service {
     }
     private boolean has(String s,String... terms){for(String t:terms)if(s.contains(t.toLowerCase(Locale.ROOT)))return true;return false;}
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}
-    private void say(String text){if(!running)return;speaking=true;if(ttsReady&&tts!=null)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_reply");else{speaking=false;h.postDelayed(()->listen(),700);}}
+    private void say(String text){
+        if(!running)return;
+        speaking=true;
+        if(recorder!=null)releaseRecorder();
+        worker.execute(()->{
+            try{
+                byte[] wav=ai.synthesizeSpeech(text);
+                File file=new File(getCacheDir(),"soumili_reply.wav");
+                try(FileOutputStream out=new FileOutputStream(file)){out.write(wav);}
+                h.post(()->playGeminiAudio(file));
+            }catch(Exception e){
+                h.post(()->{
+                    if(ttsReady&&tts!=null)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_reply");
+                    else {speaking=false;if(running)h.postDelayed(()->listen(),500);}
+                });
+            }
+        });
+    }
+    private void playGeminiAudio(File file){
+        if(!running){speaking=false;return;}
+        try{
+            if(mediaPlayer!=null){mediaPlayer.release();mediaPlayer=null;}
+            mediaPlayer=new MediaPlayer();
+            mediaPlayer.setDataSource(file.getAbsolutePath());
+            mediaPlayer.setOnCompletionListener(mp->{mp.release();if(mediaPlayer==mp)mediaPlayer=null;speaking=false;if(running&&!busy&&!stopping)listen();});
+            mediaPlayer.setOnErrorListener((mp,what,extra)->{mp.release();if(mediaPlayer==mp)mediaPlayer=null;speaking=false;if(running&&!busy)listen();return true;});
+            mediaPlayer.prepareAsync();
+            mediaPlayer.setOnPreparedListener(MediaPlayer::start);
+        }catch(Exception e){
+            if(mediaPlayer!=null){mediaPlayer.release();mediaPlayer=null;}
+            speaking=false;
+            if(running)h.postDelayed(()->listen(),500);
+        }
+    }
     private void sayStop(String text){stopping=true;if(ttsReady&&tts!=null){speaking=true;tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"soumili_stop");h.postDelayed(()->stopVoice(),2600);}else stopVoice();}
     private void stopVoice(){
         running=false;h.removeCallbacksAndMessages(null);
-        if(sr!=null){try{sr.cancel();sr.destroy();}catch(Exception ignored){}sr=null;}
+        releaseRecorder();
+        if(mediaPlayer!=null){try{mediaPlayer.stop();}catch(Exception ignored){}mediaPlayer.release();mediaPlayer=null;}
         if(tts!=null)try{tts.stop();}catch(Exception ignored){}
         if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}lock=null;
         stopForeground(true);stopSelf();
     }
-    @Override public void onDestroy(){running=false;h.removeCallbacksAndMessages(null);if(sr!=null){try{sr.cancel();sr.destroy();}catch(Exception ignored){}}if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}if(tts!=null){tts.stop();tts.shutdown();}worker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){running=false;h.removeCallbacksAndMessages(null);releaseRecorder();if(mediaPlayer!=null){try{mediaPlayer.stop();}catch(Exception ignored){}mediaPlayer.release();mediaPlayer=null;}if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}if(tts!=null){tts.stop();tts.shutdown();}worker.shutdownNow();super.onDestroy();}
     @Override public IBinder onBind(Intent i){return null;}
 }

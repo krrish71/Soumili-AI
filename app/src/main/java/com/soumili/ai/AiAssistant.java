@@ -40,7 +40,7 @@ public final class AiAssistant {
         return askGemini(question, apiKey);
     }
 
-    /** Transcribes a WAV utterance with Gemini Helium. */
+    /** Transcribes a recorded Bengali utterance with Gemini 3.5 Transcribe. */
     public String transcribeAudio(byte[] wavAudio) throws Exception {
         String apiKey = keys.getKey("gemini");
         if (apiKey.isEmpty()) throw new Exception("Gemini API Key যুক্ত করা হয়নি।");
@@ -50,18 +50,38 @@ public final class AiAssistant {
             .put("data", Base64.encodeToString(wavAudio, Base64.NO_WRAP));
         JSONArray parts = new JSONArray()
             .put(new JSONObject().put("text",
-                "এই অডিওতে যা বলা হয়েছে তা হুবহু বাংলা বা মূল ভাষায় লিখে দাও। কোনো ব্যাখ্যা, উত্তর, অনুবাদ, ভূমিকা বা অতিরিক্ত শব্দ যোগ করবে না। অস্পষ্ট হলে অনুমান করে বাক্য বানাবে না।"))
+                "Transcribe the spoken audio verbatim. Return only the exact words spoken, in Bengali script when Bengali is spoken. Do not answer the speaker, translate, explain, or add words. If speech is unclear, return an empty transcript rather than guessing."))
             .put(new JSONObject().put("inlineData", audio));
         JSONObject body = new JSONObject()
             .put("contents", new JSONArray().put(new JSONObject()
                 .put("role", "user").put("parts", parts)))
-            .put("generationConfig", new JSONObject().put("temperature", 0.1)
-                .put("maxOutputTokens", 256));
-        JSONObject response = post(
-            "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent",
-            body, "x-goog-api-key", apiKey);
+            .put("generationConfig", new JSONObject()
+                .put("temperature", 0.0)
+                .put("maxOutputTokens", 256)
+                .put("audioTranscriptionConfig", new JSONObject()
+                    .put("mode", "VERBATIM")
+                    .put("languageCodes", new JSONArray().put("bn-BD"))));
+        JSONObject response;
+        try {
+            response = post(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-transcribe:generateContent",
+                body, "x-goog-api-key", apiKey);
+        } catch (Exception e) {
+            String message = e.getMessage() == null ? "" : e.getMessage();
+            if (!message.contains("HTTP 404") && !message.contains("HTTP 400")) throw e;
+            // Some API projects may not yet expose the dedicated transcription model.
+            // Keep voice commands usable with Gemini's general audio understanding model.
+            JSONObject fallbackBody = new JSONObject()
+                .put("contents", new JSONArray().put(new JSONObject()
+                    .put("role", "user").put("parts", parts)))
+                .put("generationConfig", new JSONObject()
+                    .put("temperature", 0.0).put("maxOutputTokens", 256));
+            response = post(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+                fallbackBody, "x-goog-api-key", apiKey);
+        }
         String transcript = extractText(response);
-        if (transcript.isEmpty()) throw new Exception("Gemini Helium অডিও থেকে কথা শনাক্ত করতে পারেনি।");
+        if (transcript.isEmpty()) throw new Exception("Gemini থেকে কোনো কথা শনাক্ত হয়নি। আবার বলুন।");
         return transcript.trim();
     }
 

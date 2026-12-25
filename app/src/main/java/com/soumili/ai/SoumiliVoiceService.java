@@ -42,6 +42,7 @@ public final class SoumiliVoiceService extends Service {
             // Wait for TextToSpeech initialization before starting recognition.
             // This avoids the microphone and TTS trying to start at the same time.
             if(ttsReady) say("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
+            else if(tts==null) listen();
         }catch(Exception e){stopSelf();}
         return START_NOT_STICKY;
     }
@@ -58,7 +59,13 @@ public final class SoumiliVoiceService extends Service {
     }
     private void initTts(){
         tts=new TextToSpeech(this,r->{
-            if(r!=TextToSpeech.SUCCESS||tts==null)return;
+            if(r!=TextToSpeech.SUCCESS||tts==null){
+                // TTS may be missing or fail to initialize on some Android builds.
+                // Voice recognition must still start instead of leaving the service idle.
+                ttsReady=false;
+                h.post(()->{if(running&&!stopping){speaking=false;listen();}});
+                return;
+            }
             // Prefer the device's Bengali (India) voice; use Bengali (Bangladesh)
             // only when an India voice is not installed.
             Locale india=Locale.forLanguageTag("bn-IN");

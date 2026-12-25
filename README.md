@@ -1,34 +1,24 @@
 # Soumili AI
 
-A fresh Android voice-assistant project. This repository contains the new Soumili AI codebase; no legacy Srija AI source is reused.
+Android voice assistant using the phone's built-in speech services.
 
-## Current prototype
-- Bengali speech input using the Android SpeechRecognizer (manual start button).
-- Bengali TextToSpeech, preferring bn-BD and falling back to bn-IN when available.
-- Launch shortcuts for Facebook, WhatsApp and Messenger.
-- Contact picker using Android's system contact picker.
-- Phone dialing through the system dialer; the user must initiate the call.
-- Confirmation before opening social apps, sharing a prepared message, or opening a dialer with a number.
-- Message sharing hands off to the selected app. Soumili does not press Send or publish automatically.
-- Accessibility service is an early restricted scaffold. It is not yet connected to voice commands and is not full-device control.
+## Voice
+- Speech recognition: Android `SpeechRecognizer`, requesting Bengali (Bangladesh, `bn-BD`). The phone's configured recognition service (normally Google Speech Services when selected) handles recognition.
+- Speech output: Android `TextToSpeech`, using the installed system TTS engine.
+- Voice preference: Bengali (India, `bn-IN`) first; Bengali (Bangladesh, `bn-BD`) if India Bengali is unavailable.
+- No Mithi, ONNX, Goruut, NekoSpeak, external TTS app, or downloaded speech model is required.
+- The voice foreground service supports the Soumili wake word and command flow.
 
-## Security boundaries
-- Banking, mobile financial service and payment-app automation is intentionally unsupported.
-- Do not read, capture, store, transmit or process OTPs, PINs, passwords, CVVs or banking screens.
-- The current accessibility scaffold only permits a short allowlist of supported social/phone/contact packages. It does not control every Android app.
-- Outgoing calls, messages and posts require the user to review and complete the final action in the target app.
+## Other capabilities
+- Launch shortcuts for YouTube, Facebook, WhatsApp and Messenger.
+- Contact picker and phone dialer handoff.
+- Message sharing requires the user to review and send in the target app.
+- Accessibility service is a restricted scaffold, not general-purpose device control.
 
-## Not implemented yet
-- Always-on wake-word detection for “Soumili”.
-- Continuous active conversation and the “Bye” / “Bye Soumili” sleep/shutdown states.
-- Reliable contact-name voice lookup and direct chat selection.
-- Full Messenger/WhatsApp UI automation and Facebook publishing.
-- General-purpose control of arbitrary apps.
-
-## Model assets
-Large ONNX model binaries are not committed. Add the exact model files under `app/src/main/assets/kws/` only after validating the matching KWS model and pronunciation encoding. An English/Chinese KWS model is not Bengali-trained, so detection of “Soumili” is not guaranteed.
+## Security
+- Banking and mobile financial service automation is unsupported.
+- OTPs, PINs, passwords, CVVs and banking screens must not be read, captured, stored or transmitted.
+- Outgoing calls, messages and posts require the user's confirmation.
 
 ## Build
-A GitHub Actions workflow builds a debug APK on every push to `main` and uploads it as a 14-day artifact when successful. Open the repository's **Actions** tab, select **Build Soumili AI APK**, open the latest successful run, and download the **Soumili-AI-debug-apk** artifact.
-
-Android 8.0+ (minSdk 26). Do not commit API keys, tokens, passwords or signing keys.
+Android 8.0+ (minSdk 26). The GitHub Actions workflow builds the app. Do not commit API keys, tokens, passwords or signing keys.

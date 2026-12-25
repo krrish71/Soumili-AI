@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo;
 import android.net.Uri;
 import android.media.AudioManager;
 import android.os.*;
+import android.util.Log;
 import android.speech.tts.*;
 import android.speech.SpeechRecognizer;
 import android.speech.RecognizerIntent;
@@ -241,7 +242,20 @@ public final class SoumiliVoiceService extends Service {
         if(open&&has(n,"ফেসবুক","facebook")){launch("com.facebook.katana","Facebook");return;}
         if(open&&has(n,"ফোন","ডায়ালার","ডায়ালার","dialer")){try{startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));say("ফোন খুলছি।");}catch(Exception e){say("ফোনের ডায়ালার খোলা যায়নি।");}return;}
         if(open&&has(n,"কন্টাক্ট","contact")){try{Intent i=new Intent(Intent.ACTION_PICK,Uri.parse("content://contacts/people")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say("কন্টাক্ট খুলছি।");}catch(Exception e){say("কন্টাক্ট খোলা যায়নি।");}return;}
-        busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){String detail=e.getMessage();ans=(detail==null||detail.trim().isEmpty())?"AI সংযোগে সমস্যা হয়েছে।":"AI সংযোগে সমস্যা: "+detail;}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
+        busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception|LinkageError e){Log.e("SoumiliAI","Local model request failed",e);ans="লোকাল AI তে সমস্যা: "+errorForSpeech(e);}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
+    }
+    /** Returns a short native/model error for speech without logging or exposing the user prompt. */
+    private String errorForSpeech(Throwable error){
+        Throwable current=error;
+        for(int depth=0;current!=null&&depth<4;depth++,current=current.getCause()){
+            String message=current.getMessage();
+            if(message!=null&&!message.trim().isEmpty()){
+                message=message.replaceAll("(?i)(/data/user/0/[^\\s:]+|/storage/emulated/0/[^\\s:]+)","[ফোনের ফাইল]");
+                if(message.length()>160)message=message.substring(0,160);
+                return current.getClass().getSimpleName()+": "+message;
+            }
+        }
+        return error.getClass().getSimpleName()+" (বিস্তারিত পাওয়া যায়নি)";
     }
     private boolean isWakeWord(String first){
         return "সৌমিলি".equals(first)||"সৌমিলী".equals(first)

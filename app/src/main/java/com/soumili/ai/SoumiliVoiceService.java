@@ -230,11 +230,6 @@ public final class SoumiliVoiceService extends Service {
         if(has(n,"bye","বাই","ঘুমাও","শোনা বন্ধ কর")){
             activated=false;say("ঠিক আছে। আবার সৌমিলি বলে ডাকলে শুনব।");return;
         }
-        // Answer simple identity questions locally; no network/API request is needed.
-        if(has(n,"তোমার নাম কী","তোমার নাম কি","তুমি কে","তোমার পরিচয় কী","তোমার পরিচয় কী","what is your name","who are you")){
-            say("আমার নাম সৌমিলি।");
-            return;
-        }
         if(has(n,"বিকাশ","নগদ","রকেট","ব্যাংক","bank","bkash","nagad","rocket","otp","ওটিপি","পিন","পাসওয়ার্ড","পাসওয়ার্ড","password")){say("নিরাপত্তার জন্য আর্থিক অ্যাপ, লেনদেন, OTP, PIN বা পাসওয়ার্ডে আমি কাজ করি না।");return;}
         if(has(n,"বন্ধ কর","বন্ধ করো","close app","close this app","বের হও","বেরিয়ে যাও","বেরিয়ে যাও")){
             Intent i=new Intent(SoumiliAccessibilityService.ACTION_GO_HOME);i.setPackage(getPackageName());sendBroadcast(i);say("অ্যাপ থেকে বের হচ্ছি।");return;

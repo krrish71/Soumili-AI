@@ -79,7 +79,7 @@ public final class AiAssistant {
                     new JSONObject().put("prebuiltVoiceConfig",
                         new JSONObject().put("voiceName", "Kore")))));
         JSONObject response = post(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent",
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-tts:generateContent",
             body, "x-goog-api-key", apiKey);
         JSONArray candidates = response.optJSONArray("candidates");
         if (candidates != null && candidates.length() > 0) {
@@ -90,11 +90,46 @@ public final class AiAssistant {
                 JSONObject data = inline == null ? null : inline.optJSONObject("inlineData");
                 if (data != null) {
                     String encoded = data.optString("data", "");
-                    if (!encoded.isEmpty()) return Base64.decode(encoded, Base64.DEFAULT);
+                    if (!encoded.isEmpty()) {
+                        byte[] audio = Base64.decode(encoded, Base64.DEFAULT);
+                        // Gemini TTS may return a complete WAV or headerless 24 kHz PCM.
+                        if (audio.length >= 12 && audio[0] == 'R' && audio[1] == 'I'
+                                && audio[2] == 'F' && audio[3] == 'F') return audio;
+                        return pcmToWav(audio, 24000, 1, 16);
+                    }
                 }
             }
         }
         throw new Exception("Gemini TTS অডিও তৈরি করতে পারেনি।");
+    }
+
+    private byte[] pcmToWav(byte[] pcm, int sampleRate, int channels, int bitsPerSample) {
+        int dataLength = pcm.length;
+        byte[] wav = new byte[44 + dataLength];
+        wav[0]='R'; wav[1]='I'; wav[2]='F'; wav[3]='F';
+        writeIntLE(wav, 4, 36 + dataLength);
+        wav[8]='W'; wav[9]='A'; wav[10]='V'; wav[11]='E';
+        wav[12]='f'; wav[13]='m'; wav[14]='t'; wav[15]=' ';
+        writeIntLE(wav, 16, 16);
+        writeShortLE(wav, 20, 1);
+        writeShortLE(wav, 22, channels);
+        writeIntLE(wav, 24, sampleRate);
+        writeIntLE(wav, 28, sampleRate * channels * bitsPerSample / 8);
+        writeShortLE(wav, 32, channels * bitsPerSample / 8);
+        writeShortLE(wav, 34, bitsPerSample);
+        wav[36]='d'; wav[37]='a'; wav[38]='t'; wav[39]='a';
+        writeIntLE(wav, 40, dataLength);
+        System.arraycopy(pcm, 0, wav, 44, dataLength);
+        return wav;
+    }
+
+    private void writeIntLE(byte[] b, int offset, int value) {
+        b[offset]=(byte)value; b[offset+1]=(byte)(value>>>8);
+        b[offset+2]=(byte)(value>>>16); b[offset+3]=(byte)(value>>>24);
+    }
+
+    private void writeShortLE(byte[] b, int offset, int value) {
+        b[offset]=(byte)value; b[offset+1]=(byte)(value>>>8);
     }
 
     private String extractText(JSONObject response) {

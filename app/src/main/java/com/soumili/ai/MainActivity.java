@@ -257,8 +257,17 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_AUDIO && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceService();
-        else if (requestCode == REQ_AUDIO) speak("মাইক্রোফোন অনুমতি ছাড়া ভয়েস সার্ভিস চালু হবে না।");
+        if (requestCode == REQ_AUDIO) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startVoiceService();
+            } else {
+                speak("মাইক্রোফোন অনুমতি ছাড়া সৌমিলি শুনতে পারবে না। Settings থেকে Microphone permission চালু করুন।");
+            }
+        } else if (requestCode == REQ_NOTIFICATIONS) {
+            // Android 13+: start only after the notification permission dialog returns.
+            // A denied notification permission does not prevent the microphone FGS itself.
+            startVoiceServiceNow();
+        }
     }
 
     private void startVoiceService() {
@@ -267,17 +276,27 @@ public class MainActivity extends Activity {
             else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
             return;
         }
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED && !getPreferences(0).getBoolean("notification_permission_asked", false)) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED &&
+                !getPreferences(0).getBoolean("notification_permission_asked", false)) {
             getPreferences(0).edit().putBoolean("notification_permission_asked", true).apply();
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFICATIONS);
+            status.setText("নোটিফিকেশন অনুমতি দিন, তারপর সৌমিলি চালু হবে।");
+            return;
         }
+        startVoiceServiceNow();
+    }
+
+    private void startVoiceServiceNow() {
         try {
             Intent service = new Intent(this, SoumiliVoiceService.class);
             service.setAction(SoumiliVoiceService.ACTION_START);
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
             else startService(service);
-            status.setText("সৌমিলি এখন অন্য অ্যাপেও শুনবে। নোটিফিকেশন থেকে বন্ধ করা যাবে।");
-        } catch (Exception e) { speak("ভয়েস সার্ভিস চালু করা যায়নি। আবার চেষ্টা করো।"); }
+            status.setText("সৌমিলির ভয়েস সার্ভিস চালু করার অনুরোধ পাঠানো হয়েছে…");
+        } catch (Exception e) {
+            status.setText("ভয়েস সার্ভিস চালু হয়নি: " + e.getClass().getSimpleName() + " — " + e.getMessage());
+        }
     }
 
     private void startListening() {

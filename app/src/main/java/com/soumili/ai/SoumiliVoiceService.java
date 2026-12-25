@@ -13,17 +13,25 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class SoumiliVoiceService extends Service {
-    public static final String ACTION_START="com.soumili.ai.voice.START", ACTION_STOP="com.soumili.ai.voice.STOP";
+    public static final String ACTION_START="com.soumili.ai.voice.START", ACTION_STOP="com.soumili.ai.voice.STOP", ACTION_SILENCE="com.soumili.ai.voice.SILENCE";
     private static final String CHANNEL="soumili_voice";
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private SpeechRecognizer speechRecognizer; private Intent recognitionIntent; private TextToSpeech tts; private AiAssistant ai; private PowerManager.WakeLock lock;
-    private boolean running=false, speaking=false, busy=false, ttsReady=false, activated=false, stopping=false;
+    private boolean running=false, speaking=false, busy=false, ttsReady=false, activated=false, stopping=false, suppressNextReply=false;
     private String pendingSpeech=null;
 
     @Override public void onCreate(){super.onCreate(); ai=new AiAssistant(getApplicationContext()); createChannel(); initTts();}
     @Override public int onStartCommand(Intent in,int flags,int id){
         if(in!=null && ACTION_STOP.equals(in.getAction())){stopVoice();return START_NOT_STICKY;}
+        if(in!=null && ACTION_SILENCE.equals(in.getAction())){
+            pendingSpeech=null;
+            suppressNextReply=busy;
+            if(tts!=null)try{tts.stop();}catch(Exception ignored){}
+            speaking=false;
+            if(running){h.removeCallbacks(restartRecognition);h.post(restartRecognition);}
+            return START_NOT_STICKY;
+        }
         if(!running) try {
             Notification n=notification();
             if(Build.VERSION.SDK_INT>=29) startForeground(7102,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -187,7 +195,7 @@ public final class SoumiliVoiceService extends Service {
         if(open&&has(n,"ফেসবুক","facebook")){launch("com.facebook.katana","Facebook");return;}
         if(open&&has(n,"ফোন","ডায়ালার","ডায়ালার","dialer")){try{startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));say("ফোন খুলছি।");}catch(Exception e){say("ফোনের ডায়ালার খোলা যায়নি।");}return;}
         if(open&&has(n,"কন্টাক্ট","contact")){try{Intent i=new Intent(Intent.ACTION_PICK,Uri.parse("content://contacts/people")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say("কন্টাক্ট খুলছি।");}catch(Exception e){say("কন্টাক্ট খোলা যায়নি।");}return;}
-        busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){ans="দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। AI সেটিংস পরীক্ষা করো।";}String out=ans;h.post(()->{busy=false;say(out);});});
+        busy=true;worker.execute(()->{String ans;try{ans=ai.ask(raw);}catch(Exception e){ans="দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। AI সেটিংস পরীক্ষা করো।";}String out=ans;h.post(()->{busy=false;if(suppressNextReply){suppressNextReply=false;listen();}else say(out);});});
     }
     private boolean has(String s,String... terms){for(String t:terms)if(s.contains(t.toLowerCase(Locale.ROOT)))return true;return false;}
     private void launch(String pkg,String name){try{Intent i=getPackageManager().getLaunchIntentForPackage(pkg);if(i==null){say(name+" ফোনে ইনস্টল করা নেই।");return;}i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);say(name+" খুলছি।");}catch(Exception e){say(name+" খোলা যায়নি।");}}

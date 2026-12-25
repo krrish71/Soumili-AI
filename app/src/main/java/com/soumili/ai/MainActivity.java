@@ -188,6 +188,36 @@ public class MainActivity extends Activity {
         status.setPadding(dp(8), dp(8), dp(8), dp(12));
         hero.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
+        // Direct text command box: users can ask without starting the microphone.
+        LinearLayout commandRow = new LinearLayout(this);
+        commandRow.setOrientation(LinearLayout.HORIZONTAL);
+        commandRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams commandRowParams = new LinearLayout.LayoutParams(-1, -2);
+        commandRowParams.topMargin = dp(12);
+        EditText commandInput = new EditText(this);
+        commandInput.setSingleLine(false);
+        commandInput.setMinLines(1);
+        commandInput.setMaxLines(4);
+        commandInput.setTextSize(15);
+        commandInput.setTextColor(Color.WHITE);
+        commandInput.setHintTextColor(Color.rgb(164, 180, 210));
+        commandInput.setHint("এখানে প্রশ্ন বা কমান্ড লিখুন…");
+        commandInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        commandInput.setBackground(shape(Color.rgb(19, 31, 57), 14));
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0, -2, 1);
+        inputParams.rightMargin = dp(8);
+        commandRow.addView(commandInput, inputParams);
+        Button sendCommand = new Button(this);
+        sendCommand.setText("পাঠান");
+        sendCommand.setTextSize(13);
+        sendCommand.setOnClickListener(v -> {
+            String question = commandInput.getText().toString().trim();
+            if (question.isEmpty()) { status.setText("আগে প্রশ্ন বা কমান্ড লিখুন।"); return; }
+            commandInput.setText("");
+            answerWithGemini(question);
+        });
+        commandRow.addView(sendCommand, new LinearLayout.LayoutParams(-2, dp(52)));
+        hero.addView(commandRow, commandRowParams);
         TextView listen = label("🎙   সব অ্যাপের মধ্যেও শুনবে", 16, Color.rgb(9, 24, 48), true);
         listen.setGravity(Gravity.CENTER);
         listen.setPadding(dp(24), dp(15), dp(24), dp(15));

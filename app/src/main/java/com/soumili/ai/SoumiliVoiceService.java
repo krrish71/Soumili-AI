@@ -39,8 +39,9 @@ public final class SoumiliVoiceService extends Service {
             running=true;
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
             if(pm!=null){lock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SoumiliAI:Voice");lock.acquire();}
-            listen();
-            if(ttsReady)say("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
+            // Wait for TextToSpeech initialization before starting recognition.
+            // This avoids the microphone and TTS trying to start at the same time.
+            if(ttsReady) say("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
         }catch(Exception e){stopSelf();}
         return START_NOT_STICKY;
     }
@@ -99,19 +100,27 @@ public final class SoumiliVoiceService extends Service {
             // Fast speech output with a slightly higher pitch.
             tts.setSpeechRate(1.12f);
             tts.setPitch(1.10f);
-            if(running){
-                if(pendingSpeech!=null){
-                    String queued=pendingSpeech;pendingSpeech=null;
-                    say(queued);
-                }else{
-                    say("সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
-                }
-            }
+
+            // Register callbacks BEFORE speaking. Otherwise the first welcome
+            // utterance can finish before onDone is observed, leaving speaking=true
+            // forever and preventing the microphone listener from restarting.
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 @Override public void onStart(String id){}
                 @Override public void onDone(String id){h.post(()->{speaking=false;if(running&&!busy&&!stopping)listen();});}
                 @Override public void onError(String id){h.post(()->{speaking=false;if(running&&!busy&&!stopping)listen();});}
             });
+
+            if(running){
+                if(ttsReady){
+                    String queued=pendingSpeech;
+                    pendingSpeech=null;
+                    say(queued!=null?queued:"সৌমিলি চালু হয়েছে। আমাকে ডাকলে শুনব।");
+                }else{
+                    // TTS is unavailable on this device; keep voice recognition usable.
+                    speaking=false;
+                    listen();
+                }
+            }
         });
     }
     private void listen(){

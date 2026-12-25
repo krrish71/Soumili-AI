@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -471,12 +473,25 @@ public class MainActivity extends Activity {
         String message = ready
             ? "Qwen3 1.7B মডেল ফোনে আছে। Soumili এখন ইন্টারনেট বা API Key ছাড়াই উত্তর তৈরি করতে পারবে।"
             : "Soumili-কে অফলাইনে চালাতে প্রথমবার প্রায় ১.২ GB Qwen3 মডেল ডাউনলোড করতে হবে। এরপর প্রশ্নের উত্তর ফোনেই তৈরি হবে।";
+        String lastError = getSharedPreferences("soumili_diagnostics", MODE_PRIVATE)
+            .getString("last_error", "");
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
             .setTitle("Soumili Local AI")
-            .setMessage(message)
+            .setMessage(message + (lastError == null || lastError.trim().isEmpty()
+                ? "\\n\\nসর্বশেষ কোনো ত্রুটি কোড সংরক্ষিত নেই।"
+                : "\\n\\nসর্বশেষ ত্রুটি কোড:\\n" + lastError))
             .setNegativeButton("বন্ধ", null);
         if (!ready) {
-            dialog.setPositiveButton("মডেল ডাউনলোড", (d, which) -> startModelDownload());
+            dialog.setNeutralButton("মডেল ডাউনলোড", (d, which) -> startModelDownload());
+        }
+        if (lastError != null && !lastError.trim().isEmpty()) {
+            dialog.setPositiveButton("ত্রুটি কোড কপি", (d, which) -> {
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Soumili error code", lastError));
+                    android.widget.Toast.makeText(this, "ত্রুটি কোড কপি হয়েছে", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
         }
         dialog.show();
     }

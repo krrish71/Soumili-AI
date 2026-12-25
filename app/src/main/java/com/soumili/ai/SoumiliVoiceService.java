@@ -148,9 +148,10 @@ public final class SoumiliVoiceService extends Service {
                     audioLoop=false;
                 }
                 byte[] pcm=captured.toByteArray();
+                final boolean speechCaptured=detected;
                 h.post(()->{
                     if(!running||stopping)return;
-                    if(detected&&pcm.length>5000)processRecordedAudio(toWav(pcm));
+                    if(speechCaptured&&pcm.length>5000)processRecordedAudio(toWav(pcm));
                     else h.postDelayed(()->listen(),250);
                 });
             },"Soumili-Gemini-STT");

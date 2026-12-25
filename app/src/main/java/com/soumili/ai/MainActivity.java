@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
         top.addView(ready);
         root.addView(top);
 
-        TextView aiSettings = label("⚙   AI সেটিংস  •  Gemini / ChatGPT", 14, Color.rgb(91, 220, 255), true);
+        TextView aiSettings = label("⚙   অফলাইন AI মডেল  •  Qwen3", 14, Color.rgb(91, 220, 255), true);
         aiSettings.setGravity(Gravity.CENTER);
         aiSettings.setPadding(dp(14), dp(13), dp(14), dp(13));
         aiSettings.setBackground(shape(Color.rgb(27, 38, 66), 16));
@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
             String question = commandInput.getText().toString().trim();
             if (question.isEmpty()) { status.setText("আগে প্রশ্ন বা কমান্ড লিখুন।"); return; }
             commandInput.setText("");
-            answerWithGemini(question);
+            answerWithLocalLlm(question);
         });
         commandRow.addView(sendCommand, new LinearLayout.LayoutParams(-2, dp(52)));
         hero.addView(commandRow, commandRowParams);
@@ -535,86 +535,62 @@ public class MainActivity extends Activity {
             openDialer("");
             return;
         }
-        answerWithGemini(raw);
+        answerWithLocalLlm(raw);
     }
 
 
     private void showAiSettings() {
-        String[] options = {"সক্রিয় AI নির্বাচন", "Gemini API Key যুক্ত / পরিবর্তন",
-            "ChatGPT (OpenAI) API Key যুক্ত / পরিবর্তন", "Gemini Key মুছে ফেলুন",
-            "ChatGPT Key মুছে ফেলুন"};
-        new AlertDialog.Builder(this).setTitle("সৌমিলি AI সেটিংস")
-            .setItems(options, (dialog, which) -> {
-                if (which == 0) chooseAiProvider();
-                else if (which == 1) enterApiKey("gemini");
-                else if (which == 2) enterApiKey("openai");
-                else if (which == 3) confirmDeleteApiKey("gemini");
-                else if (which == 4) confirmDeleteApiKey("openai");
-            }).setNegativeButton("বন্ধ", null).show();
+        boolean ready = ModelManager.isModelReady(this);
+        String message = ready
+            ? "Qwen3 1.7B মডেল ফোনে আছে। Soumili এখন ইন্টারনেট বা API Key ছাড়াই উত্তর তৈরি করতে পারবে।"
+            : "Soumili-কে অফলাইনে চালাতে প্রথমবার প্রায় ১.২ GB Qwen3 মডেল ডাউনলোড করতে হবে। এরপর প্রশ্নের উত্তর ফোনেই তৈরি হবে।";
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+            .setTitle("Soumili Local AI")
+            .setMessage(message)
+            .setNegativeButton("বন্ধ", null);
+        if (!ready) {
+            dialog.setPositiveButton("মডেল ডাউনলোড", (d, which) -> startModelDownload());
+        }
+        dialog.show();
     }
 
-    private void chooseAiProvider() {
-        String[] names = {"Gemini", "ChatGPT (OpenAI)"};
-        String current = ai.getKeyStore().getActiveProvider();
-        int selected = "openai".equals(current) ? 1 : 0;
-        new AlertDialog.Builder(this).setTitle("কোন AI ব্যবহার করবে?")
-            .setSingleChoiceItems(names, selected, (dialog, which) -> {
-                String provider = which == 1 ? "openai" : "gemini";
-                ai.getKeyStore().setActiveProvider(provider);
-                dialog.dismiss();
-                try {
-                    if (ai.getKeyStore().getKey(provider).isEmpty()) {
-                        speak(names[which] + " API Key যুক্ত করুন।");
-                        enterApiKey(provider);
-                    } else speak(names[which] + " এখন সক্রিয়।");
-                } catch (Exception e) {
-                    speak("সংরক্ষিত Key পড়া যায়নি। আবার Key যুক্ত করুন।");
-                    enterApiKey(provider);
+    private void startModelDownload() {
+        try {
+            long id = ModelManager.startDownload(this);
+            if (id == -1L || ModelManager.isModelReady(this)) {
+                status.setText("Qwen3 মডেল প্রস্তুত।");
+                return;
+            }
+            status.setText(ModelManager.statusText(this));
+            android.os.Handler handler = new android.os.Handler(getMainLooper());
+            Runnable monitor = new Runnable() {
+                @Override public void run() {
+                    if (isFinishing()) return;
+                    int state = ModelManager.getStatus(MainActivity.this);
+                    status.setText(ModelManager.statusText(MainActivity.this));
+                    if (state == android.app.DownloadManager.STATUS_PENDING ||
+                        state == android.app.DownloadManager.STATUS_RUNNING ||
+                        state == android.app.DownloadManager.STATUS_PAUSED) {
+                        handler.postDelayed(this, 1800);
+                    } else if (state == android.app.DownloadManager.STATUS_SUCCESSFUL &&
+                        ModelManager.isModelReady(MainActivity.this)) {
+                        status.setText("Qwen3 মডেল ডাউনলোড সম্পন্ন। এখন অফলাইনে প্রশ্ন করতে পারবে।");
+                        speak("অফলাইন AI মডেল প্রস্তুত। এখন আমাকে প্রশ্ন করতে পারো।");
+                    } else if (state == android.app.DownloadManager.STATUS_FAILED) {
+                        status.setText("মডেল ডাউনলোড ব্যর্থ। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।");
+                    }
                 }
-            }).setNegativeButton("বাতিল", null).show();
+            };
+            handler.postDelayed(monitor, 1000);
+        } catch (Exception e) {
+            status.setText("মডেল ডাউনলোড শুরু হয়নি: " + e.getMessage());
+        }
     }
 
-    private void enterApiKey(String provider) {
-        final EditText field = new EditText(this);
-        field.setSingleLine(true);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        field.setHint("API Key এখানে পেস্ট করুন");
-        field.setPadding(dp(14), dp(12), dp(14), dp(12));
-        String title = "openai".equals(provider) ? "ChatGPT / OpenAI API Key" : "Gemini API Key";
-        LinearLayout box = vertical();
-        box.setPadding(dp(20), dp(8), dp(20), dp(4));
-        box.addView(field, new LinearLayout.LayoutParams(-1, -2));
-        TextView note = label("Key এই ফোনে Android Keystore দিয়ে এনক্রিপ্ট করে রাখা হবে। কাউকে Key পাঠাবেন না।", 12,
-            Color.rgb(166, 180, 207), false);
-        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
-        noteParams.topMargin = dp(10);
-        box.addView(note, noteParams);
-        new AlertDialog.Builder(this).setTitle(title).setView(box)
-            .setNegativeButton("বাতিল", null)
-            .setPositiveButton("নিরাপদে সংরক্ষণ", (dialog, which) -> {
-                try {
-                    ai.getKeyStore().saveKey(provider, field.getText().toString());
-                    ai.getKeyStore().setActiveProvider(provider);
-                    speak(("openai".equals(provider) ? "ChatGPT" : "Gemini") + " Key এই ফোনে সংরক্ষিত হয়েছে।");
-                } catch (Exception e) {
-                    speak("Key সংরক্ষণ করা যায়নি: " + e.getMessage());
-                }
-            }).show();
-    }
-
-    private void confirmDeleteApiKey(String provider) {
-        String name = "openai".equals(provider) ? "ChatGPT" : "Gemini";
-        new AlertDialog.Builder(this).setTitle(name + " Key মুছবেন?")
-            .setMessage("এই ফোন থেকে সংরক্ষিত " + name + " API Key মুছে ফেলা হবে।")
-            .setNegativeButton("বাতিল", null)
-            .setPositiveButton("মুছুন", (dialog, which) -> {
-                ai.getKeyStore().deleteKey(provider);
-                speak(name + " Key মুছে ফেলা হয়েছে।");
-            }).show();
-    }
-
-    private void answerWithGemini(String question) {
-        status.setText("সৌমিলি ভাবছে…");
+    private void answerWithLocalLlm(String question) {
+        status.setText(ModelManager.isModelReady(this)
+            ? "Soumili লোকাল LLM দিয়ে ভাবছে…"
+            : "প্রথমে অফলাইন AI মডেল ডাউনলোড করতে হবে।");
         aiExecutor.execute(() -> {
             try {
                 String answer = ai.ask(question);
@@ -622,13 +598,12 @@ public class MainActivity extends Activity {
                     if (!isFinishing()) speak(answer);
                 });
             } catch (Exception e) {
-                String message = e.getMessage() == null ? "" : e.getMessage();
+                String message = e.getMessage() == null ? "লোকাল AI চালু করা যায়নি।" : e.getMessage();
                 runOnUiThread(() -> {
                     if (!isFinishing()) {
-                        status.setText("AI সংযোগে সমস্যা: " + message);
-                        String shortMessage = "দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না। AI সেটিংস পরীক্ষা করো।";
+                        status.setText(message);
                         if (ttsReady && tts != null) {
-                            tts.speak(shortMessage, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
+                            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "soumili_reply");
                         }
                     }
                 });
